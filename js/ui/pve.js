@@ -24,13 +24,16 @@ export const quickSetup = () => (load('pve', null) ? lastSetup() : { ...FIRST, m
  */
 export function pvePage(root, app) {
   const o = lastSetup();
+  const keep = () => remember('pve', o); // 選過或開過局才記住，只是逛過這一頁不算
+  const choose = (k, v) => { o[k] = v; keep(); paint(); };
+  const start = () => { keep(); app.playPve({ ...o }); };
   const cards = h('div', { class: 'mode2', role: 'radiogroup', 'aria-label': '對戰模式' });
   const modeBtn = Object.entries(MODES).map(([k, [name, note]]) => h('button', {
-    type: 'button', role: 'radio', class: 'modecard', data: { k }, onclick: () => { o.mode = k; paint(); },
+    type: 'button', role: 'radio', class: 'modecard', data: { k }, onclick: () => choose('mode', k),
   }, h('strong', { text: name }), h('span', { text: note })));
   modeBtn.forEach((b) => cards.append(b));
-  const foe = picker('對手', o.persona, (id) => { o.persona = id; paint(); });
-  const staff = picker('幕僚', o.adviser, (id) => { o.adviser = id; paint(); });
+  const foe = picker('對手', o.persona, (id) => choose('persona', id));
+  const staff = picker('幕僚', o.adviser, (id) => choose('adviser', id));
   const staffBox = h('section', null, h('h2', { text: '選擇幕僚' }), h('p', { class: 'muted', text: '不同人物看同一個局面，會給出不同的建議。' }), staff);
   const brief = h('aside', { class: 'brief' });
   const quick = h('span');
@@ -46,7 +49,6 @@ export function pvePage(root, app) {
     staffBox.hidden = o.mode !== 'adviser';
     foe.setValue(o.persona);
     staff.setValue(o.adviser);
-    remember('pve', o);
     quick.textContent = o.mode === 'adviser' ? `${BIOS[o.adviser].name}輔佐，對上${BIOS[o.persona].name}` : `對手：${BIOS[o.persona].name}`;
     const focus = o.mode === 'adviser' ? o.adviser : o.persona;
     put(brief,
@@ -54,7 +56,7 @@ export function pvePage(root, app) {
       who(o.persona, '你的對手'),
       traits(focus),
       button(`閱讀${BIOS[focus].name}的介紹`, () => openPerson(focus, app.go), 'ghost small'),
-      button('前往佈陣', () => app.playPve({ ...o }), 'main big'),
+      button('前往佈陣', start, 'main big'),
       h('p', { class: 'small muted', text: '每回合 60 秒。時間到仍未下任何命令記違規一次，兩次即失格。' }));
   }
 
@@ -73,11 +75,11 @@ export function pvePage(root, app) {
         h('section', null, h('h2', { text: '選擇對手' }), foe), staffBox,
         h('section', null, h('h2', { text: '對局設定' }),
           h('div', { class: 'opts' },
-            option('你的陣營', SIDES, o.side, (v) => { o.side = v; remember('pve', o); }),
-            option('對手棋力', LEVEL_TEXT, o.level, (v) => { o.level = v; remember('pve', o); }),
-            option('回合制度', TURNS, o.turn, (v) => { o.turn = v; remember('pve', o); }),
-            option('對局長度', LENGTHS, o.length, (v) => { o.length = v; remember('pve', o); })))),
-      brief, h('div', { class: 'quickgo' }, quick, button('前往佈陣', () => app.playPve({ ...o }), 'main'))));
+            option('你的陣營', SIDES, o.side, (v) => choose('side', v)),
+            option('對手棋力', LEVEL_TEXT, o.level, (v) => choose('level', v)),
+            option('回合制度', TURNS, o.turn, (v) => choose('turn', v)),
+            option('對局長度', LENGTHS, o.length, (v) => choose('length', v))))),
+      brief, h('div', { class: 'quickgo' }, quick, button('前往佈陣', start, 'main'))));
   paint();
   paintResume();
   return {
@@ -88,6 +90,7 @@ export function pvePage(root, app) {
           o.adviser = opts.persona;
           if (o.persona === o.adviser) o.persona = ORDER.find((id) => id !== o.adviser);
         } else o.persona = opts.persona;
+        keep();
       }
       paint();
       paintResume();
