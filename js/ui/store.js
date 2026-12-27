@@ -24,19 +24,22 @@ export function drop(name) {
   } catch { /* 無妨 */ }
 }
 
-/** 每個分頁各自一份的資料（同一台裝置開兩個分頁對弈時不會互相覆蓋）；分頁關閉後改讀共用的備份。 */
-export function loadTab(name) {
+/**
+ * 每個分頁各自一份的資料（同一台裝置開兩個分頁對弈時不會互相覆蓋）。
+ * 分頁關閉後改讀共用的備份；shared 為 false 時不留備份，只在重新整理後有效。
+ */
+export function loadTab(name, shared = true) {
   try {
     const raw = sessionStorage.getItem(KEY + name);
     if (raw) return JSON.parse(raw);
   } catch { /* 改讀備份 */ }
-  return load(name, null);
+  return shared ? load(name, null) : null;
 }
-export function saveTab(name, value) {
+export function saveTab(name, value, shared = true) {
   try {
     sessionStorage.setItem(KEY + name, JSON.stringify(value));
   } catch { /* 仍有備份 */ }
-  save(name, value);
+  if (shared) save(name, value);
 }
 export function dropTab(name) {
   try {

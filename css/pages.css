@@ -183,7 +183,14 @@ h1 span { margin-left: .35em; font: 500 .42em/1 var(--body); color: var(--soft);
 .empty { padding: 20px; border-radius: 12px; background: var(--mist); color: var(--soft); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .stack > * + *, .lobby > * + * { margin-top: 18px; }
+.lobby > label { display: block; }
+.lobby .more summary { flex-wrap: wrap; }
+.lobby .more .muted { font-weight: 400; }
+.lobby .more .stack { padding: 6px 0 4px; }
 .waitbox { display: grid; justify-items: center; gap: 12px; padding: 26px 16px; border-radius: 14px; background: var(--foam); text-align: center; }
+.waitbox label { width: min(100%, 320px); text-align: left; }
+.invite { display: grid; justify-items: center; gap: 12px; width: min(100%, 460px); }
+.invite input { width: 100%; text-align: center; }
 
 @media (max-width: 960px) {
   .setup, .cols { grid-template-columns: minmax(0, 1fr); }

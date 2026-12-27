@@ -34,5 +34,5 @@ export function pvpPage(root, app) {
           app.playHotseat({ ...o });
         }, 'main big', 'users'))));
   paint();
-  return { enter() { paint(); online.enter(); } };
+  return { enter(opts) { paint(); online.enter(opts?.invite); } };
 }

@@ -2,7 +2,7 @@
 import { ai } from './ai/client.js';
 import { BIOS } from './data/bios.js';
 import { $, ask, button, h, icon, put, toast } from './ui/dom.js';
-import { DeployScreen } from './ui/deploy.js';
+import { DeployScreen, PRESETS } from './ui/deploy.js';
 import { makeHero } from './ui/hero.js';
 import { Match } from './ui/match.js';
 import { overviewPage } from './ui/overview.js';
@@ -11,9 +11,11 @@ import { PlayScreen } from './ui/play.js';
 import { ReplayScreen } from './ui/replay.js';
 import { cfgOf, drawSide, newSeed } from './ui/setup.js';
 import { load } from './ui/store.js';
-import { pvePage } from './ui/pve.js';
+import { setTitle } from './ui/title.js';
+import { pvePage, quickSetup } from './ui/pve.js';
 import { pvpPage } from './ui/pvp.js';
 import { resultOf, watchPage } from './ui/watch.js';
+import { isId } from './net/lobby.js';
 import { Online } from './net/online.js';
 
 const NAV = [['overview', '遊戲概覽', 'book'], ['pve', '人機對戰', 'target'], ['pvp', '玩家對戰', 'users'], ['watch', '觀戰模式', 'eye'], ['people', '人物介紹', 'flag']];
@@ -54,7 +56,7 @@ const app = {
 
   /** 正在對局時，開新局前先確認。 */
   async free() {
-    if (app.online.phase === 'host' || app.online.phase === 'join') app.online.cancel();
+    if (['host', 'join', 'invite'].includes(app.online.phase)) app.online.cancel();
     if (!screen?.m || screen.m.over || screen.side < 0 || screen.dead) return true;
     return ask('放下目前的對局？', '目前這一局還沒結束，開新局會取代它。', '開新局', true);
   },
@@ -67,16 +69,29 @@ const app = {
     show((root) => new DeployScreen(root, {
       side, adviser, title: adviser ? `與${BIOS[adviser].name}並肩，對上${foe}` : `對上${foe}`,
       onBack: () => exit('pve'),
-      onReady: async (mine) => {
-        const seed = newSeed();
-        const theirs = await ai.deploy({ persona: o.persona, seed });
-        const me = { type: 'human', name: '你' };
-        const it = { type: 'ai', name: foe, persona: o.persona, level: o.level };
-        app.begin(new Match({
-          kind: adviser ? 'adviser' : 'pve', deploys: side ? [theirs, mine] : [mine, theirs], cfg: cfgOf(o), seats: side ? [it, me] : [me, it], seed,
-        }), { side, adviser: adviser && { persona: adviser, level: 'max' }, onAgain: () => app.playPve(o) }, 'pve');
-      },
+      onReady: (mine) => app.fight(o, side, mine, () => app.playPve(o)),
     }), 'pve');
+  },
+
+  /** 跳過所有設定與佈陣，用現成的陣形直接開始。 */
+  async quick() {
+    const o = quickSetup();
+    if (!(await app.free())) return;
+    const mine = await ai.deploy({ ...(o.mode === 'adviser' ? { persona: o.adviser } : { style: PRESETS[0][1] }), seed: newSeed() });
+    await app.fight(o, drawSide(o.side), mine, () => app.quick());
+    toast('已用現成的陣形開局。想自己佈陣，請從「人機對戰」開始');
+  },
+
+  /** 佈陣完成，與 AI 開戰。 */
+  async fight(o, side, mine, onAgain) {
+    const adviser = o.mode === 'adviser' ? o.adviser : null;
+    const seed = newSeed();
+    const theirs = await ai.deploy({ persona: o.persona, seed });
+    const me = { type: 'human', name: '你' };
+    const it = { type: 'ai', name: BIOS[o.persona].name, persona: o.persona, level: o.level };
+    app.begin(new Match({
+      kind: adviser ? 'adviser' : 'pve', deploys: side ? [theirs, mine] : [mine, theirs], cfg: cfgOf(o), seats: side ? [it, me] : [me, it], seed,
+    }), { side, adviser: adviser && { persona: adviser, level: 'max' }, onAgain }, 'pve');
   },
 
   /** 開始（或繼續）一場本機對局。 */
@@ -146,7 +161,7 @@ const app = {
 app.online = new Online(app);
 
 const make = {
-  overview: (root) => overviewPage(root, go, makeHero(go)),
+  overview: (root) => overviewPage(root, go, makeHero(app)),
   pve: (root) => pvePage(root, app),
   pvp: (root) => pvpPage(root, app),
   watch: (root) => watchPage(root, app),
@@ -160,6 +175,7 @@ function route() {
   if (page === 'match' && !screen) {
     // 對局中重新整理：回到能夠繼續那一局的分頁
     const cur = load('current', null);
+    app.online.back = true;
     location.replace(`#${app.online.saved() ? 'pvp' : cur?.rec ? (cur.rec.kind === 'hotseat' ? 'pvp' : 'pve') : 'overview'}`);
     return;
   }
@@ -171,11 +187,11 @@ function route() {
   liveLink.hidden = page === 'match' || !screen;
   const opts = pending;
   pending = null;
-  pages[page].enter?.(opts);
+  pages[page].enter?.(page === 'pvp' && isId(sub) ? { invite: sub } : opts);
   if (page === 'overview' && sub) pages.overview.show?.(sub, true);
   else scrollTo(0, 0);
   if (page === 'people' && ORDER.includes(sub)) openPerson(sub, go);
-  document.title = page === 'overview' || page === 'match' ? '聯合軍棋' : `${NAV.find((x) => x[0] === page)[1]}｜聯合軍棋`;
+  setTitle(page === 'overview' || page === 'match' ? '聯合軍棋' : `${NAV.find((x) => x[0] === page)[1]}｜聯合軍棋`);
 }
 
 put($('.nav'), NAV.map(([k, name, ic]) => h('a', { href: `#${k}` }, icon(ic, 22), name)));

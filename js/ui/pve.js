@@ -13,12 +13,17 @@ const valid = {
   mode: (v) => v in MODES, persona: (v) => ORDER.includes(v), adviser: (v) => ORDER.includes(v), side: (v) => v in SIDES, turn: (v) => v in TURNS, length: (v) => v in LENGTHS, level: (v) => v in LEVEL_TEXT,
 };
 
+const FIRST = { mode: 'duel', persona: 'sunwu', adviser: 'zhuge', side: '0', turn: 'joint', length: 'full', level: 'max' };
+const lastSetup = () => remembered('pve', FIRST, valid);
+/** 「立即開局」的設定：沿用上次的選擇；第一次來的人先帶一位幕僚，比較容易上手。 */
+export const quickSetup = () => (load('pve', null) ? lastSetup() : { ...FIRST, mode: 'adviser' });
+
 /**
  * @param {HTMLElement} root
  * @param {object} app 提供 go、playPve、resume
  */
 export function pvePage(root, app) {
-  const o = remembered('pve', { mode: 'duel', persona: 'sunwu', adviser: 'zhuge', side: '0', turn: 'joint', length: 'full', level: 'max' }, valid);
+  const o = lastSetup();
   const cards = h('div', { class: 'mode2', role: 'radiogroup', 'aria-label': '對戰模式' });
   const modeBtn = Object.entries(MODES).map(([k, [name, note]]) => h('button', {
     type: 'button', role: 'radio', class: 'modecard', data: { k }, onclick: () => { o.mode = k; paint(); },

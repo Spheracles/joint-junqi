@@ -2,27 +2,47 @@
 import { MAX_VIOLATIONS, TURN_SECONDS } from '../core/rules.js';
 import { DeployScreen } from '../ui/deploy.js';
 import { button, h, put, toast } from '../ui/dom.js';
-import { Match, newId } from '../ui/match.js';
+import { Match } from '../ui/match.js';
 import { LENGTHS } from '../ui/setup.js';
+import * as sound from '../ui/sound.js';
 import { SIDE_NAME } from '../ui/tell.js';
+import { flag } from '../ui/title.js';
 import { dropTab, loadTab, saveTab } from '../ui/store.js';
-import { cleanInfo, cleanName, lobby } from './lobby.js';
+import { cleanInfo, cleanName, describe, inClaude, isId, lobby, tableId } from './lobby.js';
 import { Table } from './table.js';
 
 const DEPLOY_SECONDS = 120;
 const GRACE = 15000; // 對手仍在線上時，額外等待的網路與動畫時間
 const GRACE_GONE = 5000; // 對手已離線時
 const KEEP = 3 * 3600 * 1000;
+const ROOM_KEEP = 30 * 60 * 1000; // 重新整理後，還在等人的房間保留多久
+const NAP = 4000; // 計時器停了這麼久，表示裝置剛從背景或休眠醒來
 export const QUIPS = ['請多指教', '這一步漂亮', '讓我想一下', '好險', '承讓', '再來一局吧'];
 const LINGER = 60000; // 離開後仍保留最後紀錄的時間，讓對手收得到最後一步
+
+/** 邀請連結：對手點開可以入座，坐滿之後點開可以觀戰。Claude 頁面不能帶參數，因此沒有。 */
+export const inviteUrl = (id) => (inClaude() ? null : `${location.origin}${location.pathname}#pvp-${id}`);
+
+export async function copyInvite(id) {
+  try {
+    await navigator.clipboard.writeText(inviteUrl(id));
+    toast('已複製連結，貼給朋友就可以了');
+    return true;
+  } catch {
+    toast('瀏覽器不允許自動複製，請手動選取連結');
+    return false;
+  }
+}
 
 export class Online {
   /** @param {object} app 提供 show、exit、begin */
   constructor(app) {
     this.app = app;
-    this.phase = 'idle'; // idle｜host｜join｜deploy｜hold｜play｜look｜away
+    this.phase = 'idle'; // idle｜invite｜host｜join｜deploy｜hold｜play｜look｜away
     this.subs = new Set();
     this.id = null; // 目前所在的桌號
+    this.back = false; // 對局中重新整理了頁面，連上之後自動回到棋局
+    this.woke = this.ticked = 0;
     lobby.onChange(() => this.hear());
   }
 
@@ -40,7 +60,7 @@ export class Online {
 
   // ── 房間 ──
   enter(id) {
-    if (!lobby.room) {
+    if (lobby.state !== 'on') {
       toast('目前沒有連上大廳，請稍後再試');
       return false;
     }
@@ -64,6 +84,10 @@ export class Online {
 
   /** 大廳有任何變化。 */
   hear() {
+    if (lobby.state === 'on' && !this.settled) {
+      this.settled = true;
+      this.revive();
+    }
     if (!this.id) return;
     if (lobby.state === 'off') {
       if (this.cut) return;
@@ -80,35 +104,77 @@ export class Online {
     this.read(lobby.desk(this.id));
   }
 
+  /** 剛連上大廳：接回重新整理之前的對局，或還在等人的房間（邀請連結才不會失效）。 */
+  revive() {
+    if (this.phase !== 'idle' || location.hash.startsWith('#pvp-')) return; // 剛點開邀請連結，以邀請為準
+    const room = loadTab('room', false);
+    if (this.back && this.saved()) this.resume();
+    else if (room && isId(room.id) && Date.now() - room.at < ROOM_KEEP) this.host(room.want, room);
+  }
+
   // ── 開房與加入 ──
-  host({ nick, turn, length, side }) {
+  /** 換身分、進入棋桌。saved 是先前保存的座位或房間。 */
+  async take(id, saved = null) {
+    if (this.seating) return false;
+    this.seating = true;
     this.retire();
-    if (!this.enter(newId().slice(0, 6))) return;
+    try {
+      const me = await lobby.seat(saved);
+      if (!this.enter(id)) return false;
+      this.tok = me.tok;
+      this.key = me.key;
+      return true;
+    } finally {
+      this.seating = false;
+    }
+  }
+
+  async host(want, saved = null) {
+    if (!(await this.take(saved?.id || tableId(), saved))) return;
+    const { nick, turn, length, side, priv } = want;
     this.nick = nick;
-    this.tok = newId();
-    this.want = { turn, length, side };
-    lobby.post({ role: 'host', nick, tok: this.tok, turn, length, side: side === 'any' ? 'any' : Number(side) });
+    this.want = want;
+    lobby.post({ role: 'host', nick, tok: this.tok, turn, length, side: side === 'any' ? 'any' : Number(side), priv: priv ? 1 : null });
+    saveTab('room', { at: Date.now(), id: this.id, tok: this.tok, key: this.key, want }, false);
     this.set('host');
   }
 
-  join(r, nick) {
+  /** 從邀請連結進來：先看看房間的狀況，由玩家決定入座或觀戰。 */
+  invite(id) {
     this.retire();
-    if (!this.enter(r.id)) return;
+    dropTab('room');
+    if (!this.enter(id)) return;
+    this.set('invite');
+  }
+
+  /** 目前這張桌子的房主與對局資料。 */
+  peek() {
+    const people = lobby.desk(this.id);
+    const host = people.find((p) => p.d.role === 'host');
+    return { host: host ? describe(host.d) : null, info: people.map((p) => cleanInfo(p.d.info)).find((x) => x?.id === this.id) || null };
+  }
+
+  async join(r, nick) {
+    const invited = this.phase === 'invite';
+    if (!(await this.take(r.id))) return;
     this.nick = nick;
-    this.tok = newId();
+    this.invited = invited;
     lobby.post({ role: 'join', nick, tok: this.tok, at: Date.now() });
     this.set('join');
-    this.timer = setTimeout(() => {
-      if (this.phase !== 'join') return;
-      toast('房主沒有回應，請換一個房間');
-      this.cancel();
-    }, 14000);
+    if (!invited) {
+      this.timer = setTimeout(() => {
+        if (this.phase !== 'join') return;
+        toast('房主沒有回應，請換一個房間');
+        this.cancel();
+      }, 14000);
+    }
   }
 
   cancel() {
     this.retire();
     clearTimeout(this.fade);
     lobby.leave();
+    dropTab('room');
     this.set('idle');
   }
 
@@ -120,18 +186,22 @@ export class Online {
       return;
     }
     if (this.phase === 'join') {
-      const info = people.map((p) => cleanInfo(p.d.info)).find((x) => x?.id === this.id);
+      const { info } = this.peek();
       if (!info) return;
       const k = info.toks.indexOf(this.tok);
-      if (k < 0) {
+      if (k >= 0) this.sit(info, k);
+      else if (this.invited) {
+        toast('這個房間已經坐滿，改為觀戰');
+        this.watch(info);
+      } else {
         toast('這個房間已經有人先入座，可以到觀戰模式觀看');
         this.cancel();
-      } else this.sit(info, k);
+      }
       return;
     }
     if (!this.table) {
       if (this.phase !== 'look') return;
-      const info = people.map((p) => cleanInfo(p.d.info)).find((x) => x?.id === this.id);
+      const { info } = this.peek();
       if (!info) return;
       this.table = new Table(info);
     }
@@ -175,16 +245,21 @@ export class Online {
     const me = side === 'any' ? (Math.random() < 0.5 ? 0 : 1) : Number(side);
     const pair = (a, b) => (me ? [b, a] : [a, b]);
     const cfg = { mode: this.want.turn, ...LENGTHS[this.want.length][2] };
-    this.sit(cleanInfo({ id: this.id, cfg, names: pair(this.nick, cleanName(g.nick)), toks: pair(this.tok, g.tok) }), me);
+    this.sit(cleanInfo({ id: this.id, cfg, names: pair(this.nick, cleanName(g.nick)), toks: pair(this.tok, g.tok), priv: this.want.priv }), me);
+    sound.play('turn');
+    flag(`${cleanName(g.nick)}加入了`);
   }
 
   // ── 佈陣 ──
   sit(info, seat) {
     clearTimeout(this.timer);
+    if (location.hash.startsWith('#pvp-')) history.replaceState(null, '', '#pvp'); // 邀請已經用掉
     this.table = new Table(info);
     this.seat = seat;
     this.table.seats[seat].here = true;
+    dropTab('room');
     this.publish();
+    this.keep();
     this.set('deploy');
     this.app.show((root) => new DeployScreen(root, {
       side: seat, title: `對上${info.names[1 - seat]}`, limit: DEPLOY_SECONDS, ready: '完成佈陣',
@@ -300,19 +375,23 @@ export class Online {
       this.publish();
       this.keep();
       sc.loop();
+      if (m.S.side === this.seat && !m.over) flag('輪到你了');
     }
   }
 
   /** 每 0.2 秒檢查一次：對手是否逾時、是否離線。 */
   tick() {
     const { screen: sc, table } = this;
+    const now = Date.now();
+    if (now - this.ticked > NAP) this.woke = now;
+    this.ticked = now;
     if (!sc || !table || this.seat < 0) return;
     if (this.again && !this.draining && !sc.busy) this.drain();
     const { m } = sc;
     const foe = 1 - this.seat;
-    // 自己斷線時不判定對手逾時；重新連上後也先給對手補送行動的時間
+    // 自己斷線時不判定對手逾時；重新連上，或裝置剛醒來時，也先給對手補送行動的時間
     if (!lobby.linked || m.over || m.S.side !== foe || m.clockAt === null || sc.busy || this.draining) return;
-    const over = Date.now() - Math.max(m.clockAt + TURN_SECONDS * 1000, lobby.since);
+    const over = now - Math.max(m.clockAt + TURN_SECONDS * 1000, lobby.since, this.woke);
     if (over > (table.seats[foe].here ? GRACE : GRACE_GONE)) {
       const { ply } = m.S;
       table.seats[this.seat].claims[ply] = m.log.filter((e) => e.ply === ply).length;
@@ -339,22 +418,24 @@ export class Online {
       dropTab('online');
       return;
     }
-    saveTab('online', { at: Date.now(), info: this.table.info, seat: this.seat, tok: this.tok, nick: this.nick, both: [this.table.write(0), this.table.write(1)] });
+    saveTab('online', { at: Date.now(), info: this.table.info, seat: this.seat, tok: this.tok, key: this.key, nick: this.nick, both: [this.table.write(0), this.table.write(1)] });
+  }
+
+  /** 用保存的資料坐回原來的位子。 */
+  async reseat(s) {
+    if (!(await this.take(s.info.id, s))) return false;
+    this.nick = cleanName(s.nick);
+    this.table = new Table(cleanInfo(s.info));
+    this.seat = s.seat;
+    s.both.forEach((w, k) => this.table.read(k, w));
+    return true;
   }
 
   /** 重新整理頁面或離開後，回到同一局。 */
-  resume() {
+  async resume() {
     const s = this.saved();
-    if (!s || !lobby.room) return;
-    if (this.table?.info.id !== s.info.id) {
-      this.retire();
-      if (!this.enter(s.info.id)) return;
-      this.nick = cleanName(s.nick);
-      this.tok = s.tok;
-      this.table = new Table(cleanInfo(s.info));
-      this.seat = s.seat;
-      s.both.forEach((w, k) => this.table.read(k, w));
-    }
+    if (!s || lobby.state !== 'on') return;
+    if (this.table?.info.id !== s.info.id && !(await this.reseat(s))) return;
     this.publish();
     this.hear();
     if (!this.table.seats[this.seat].dep) this.sit(this.table.info, this.seat);
@@ -363,17 +444,8 @@ export class Online {
   }
 
   /** 在大廳直接放棄上一局：先回到房間公布認輸，再離開。 */
-  forfeit(s) {
-    if (this.table?.info.id !== s.info.id) {
-      this.retire();
-      if (this.enter(s.info.id)) {
-        this.nick = cleanName(s.nick);
-        this.tok = s.tok;
-        this.table = new Table(cleanInfo(s.info));
-        this.seat = s.seat;
-        s.both.forEach((w, k) => this.table.read(k, w));
-      }
-    }
+  async forfeit(s) {
+    if (this.table?.info.id !== s.info.id) await this.reseat(s);
     this.quit();
   }
 
@@ -424,6 +496,7 @@ export class Online {
     this.box = h('div', { 'aria-live': 'polite' });
     const el = h('div', { class: 'state' }, this.box,
       this.seat >= 0 && h('div', { class: 'quips', role: 'group', 'aria-label': '向對手說' }, QUIPS.map((q, i) => button(q, () => { this.quip(i); toast(`已送出「${q}」`); }, 'small'))),
+      inviteUrl(this.table.info.id) && button('複製觀戰連結', () => copyInvite(this.table.info.id), 'small', 'copy'),
       h('p', { class: 'small muted', text: this.seat < 0 ? '觀戰期間雙方都是蓋牌，對局結束後亮明。' : `對手逾時 ${GRACE / 1000} 秒仍沒有動作，系統會自動判定；違規 ${MAX_VIOLATIONS} 次即失格。` }));
     this.paintPeers();
     return el;

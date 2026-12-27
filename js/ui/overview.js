@@ -126,7 +126,7 @@ export function overviewPage(root, go, hero) {
     if (jump) bar.scrollIntoView({ block: 'start' });
   };
   TABS.forEach(([k, name]) => bar.append(h('button', { type: 'button', role: 'tab', class: 'tab', data: { k }, onclick: () => show(k) }, name)));
-  put(root, hero, h('div', { class: 'sub-w' }, bar), body);
+  put(root, hero.el, h('div', { class: 'sub-w' }, bar), body);
   show('how', false);
-  return { show };
+  return { show, enter: hero.refresh };
 }
