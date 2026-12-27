@@ -318,14 +318,6 @@ export function scores(S) {
   return out;
 }
 
-export const WHY_NAME = {
-  flag: '奪取軍旗',
-  stuck: '無子可動',
-  timeout: '違規兩次，失格判負',
-  resign: '認輸',
-  judge: '裁判依戰果計分',
-};
-
 // ── 行動編碼（重播與存檔用的精簡文字）──────────────────
 const two = (n) => n.toString(36).padStart(2, '0');
 /** 走棋為棋子與目的地各兩個字；逾時為 t；認輸為 r 加上是誰。 */

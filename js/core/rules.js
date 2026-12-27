@@ -1092,17 +1092,6 @@ export function scores(S) {
   return out;
 }
 
-export const WHY_NAME = {
-  flag: '奪取軍旗',
-  bases: '基地全面失陷',
-  strategic: '逼降（要衝盡失、指揮鏈崩潰）',
-  stuck: '無子可動',
-  timeout: '違規兩次，失格判負',
-  resign: '認輸',
-  judge: '裁判依戰果計分',
-  leave: '對手離線',
-};
-
 // ── 行動編碼（連線與重播用的精簡文字）──────────────────
 const KINDS = ['mv', 'fly', 'drop', 'aa', 'msl', 'gun', 'fort', 'mark', 'purge', 'tag', 'relay', 'end', 'time', 'resign'];
 const two = (n) => (n < 0 || n === undefined ? '--' : n.toString(36).padStart(2, '0'));

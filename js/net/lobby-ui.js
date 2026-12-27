@@ -54,7 +54,7 @@ export function lobbyPanel(app) {
   // 房間設定平常收起來，只顯示目前的選擇，「開房間」才不會被擠到畫面外
   const chosen = h('span', { class: 'muted' });
   const pick = (label, table, key) => option(label, table, o[key], (v) => { o[key] = v; sum(); });
-  const sum = () => { chosen.textContent = [cfgText(cfgOf(mode(), o)), !inClaude() && `${DOORS[o.door][0]}可加入`, SIDES[o.side][0]].filter(Boolean).join('，'); };
+  const sum = () => { chosen.textContent = [cfgText(cfgOf(mode(), o)), !inClaude() && `${DOORS[o.door][0]}可加入`, o.side === 'any' ? '先後手抽籤' : SIDES[o.side][0]].filter(Boolean).join('，'); };
   onMode(sum);
   const setup = h('details', { class: 'more' }, h('summary', null, h('span', { text: '房間設定' }), chosen),
     h('div', { class: 'stack' }, !inClaude() && pick('誰可以加入', DOORS, 'door'), pick('你的陣營', SIDES, 'side'), ruleOptions(o, sum)));

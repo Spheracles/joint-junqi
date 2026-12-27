@@ -4,7 +4,7 @@
 import { FACILITIES, FAC_AT, FACILITY_NAME, nameOf } from '../core/board.js';
 import { AIR, NAVY, T, TYPES, nameOfType } from '../core/pieces.js';
 import { PIECE_MAX, sideOf } from '../core/rules.js';
-import { balance, battleFacts, compose, pct } from './speech.js';
+import { balance, battleFacts, compose, pct, quietFact } from './speech.js';
 
 const G = { PIECE_MAX, TYPES, nameOf, nameOfType, sideOf };
 
@@ -74,6 +74,7 @@ export function facts(brain, f) {
   if (f.dChance > 9) out.push('下一回合會多出一個有利的攻擊機會。');
   if (f.exposed > 9) out.push('不過落點在敵方的攻擊範圍內。');
   if (f.support >= 2 && f.kind === 'move') out.push(`身旁有 ${Math.round(f.support)} 枚友軍可以接應。`);
+  if (!out.length && f.kind === 'move' && f.to !== f.from) out.push(quietFact(f));
   return out;
 }
 

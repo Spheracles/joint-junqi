@@ -32,6 +32,9 @@ export function battleFacts(G, sc, f) {
   return out;
 }
 
+/** 走到空位又沒有其他理由可說時，至少交代這一步安不安全。 */
+export const quietFact = (f) => (f.exposed < 1 ? '這一步是調整位置，推算敵方下一步很難威脅到這枚棋子。' : '這一步是調整位置，不會立刻交戰。');
+
 /** 組成一則幕僚建議。 */
 export function compose(game, brain, f, rand, { title, facts, risk }) {
   const { id } = brain.persona;

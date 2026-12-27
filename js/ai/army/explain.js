@@ -2,7 +2,7 @@
 import { IS_CAMP, landOf, nameOf } from '../../core/army/board.js';
 import { T, TYPES, nameOfType } from '../../core/army/pieces.js';
 import { PIECE_MAX, sideOf } from '../../core/army/rules.js';
-import { balance, battleFacts, compose, pct } from '../speech.js';
+import { balance, battleFacts, compose, pct, quietFact } from '../speech.js';
 
 const G = { PIECE_MAX, TYPES, nameOf, nameOfType, sideOf };
 
@@ -43,6 +43,7 @@ export function facts(brain, f) {
   if (f.dChance > 7) out.push('下一回合會多出一個有利的攻擊機會。');
   if (f.exposed > 6) out.push(f.kind === 'attack' ? '不過打贏之後，敵方可以立刻反擊。' : '不過落點在敵方的攻擊範圍內。');
   if (f.support >= 2) out.push(`身旁有 ${Math.round(f.support)} 枚友軍可以接應。`);
+  if (!out.length) out.push(quietFact(f));
   return out;
 }
 

@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>聯合軍棋</title>
-<meta name="claude:search" content="融合傳統陸軍棋與陸海空聯合全域軍棋的線上暗棋遊戲。可以和十一位歷史人物風格的 AI 對弈，或請其中一位當幕僚提供建議，也能與朋友連線對戰、觀看 AI 示範對局與重播。內含完整玩法、36 種棋子圖鑑、規則與交戰查詢，每回合限時 60 秒。">
+<meta name="claude:search" content="線上暗棋遊戲，可以選擇傳統陸軍棋或陸海空全域兩種模式。和十一位歷史人物風格的 AI 對弈，或請其中一位當幕僚提供建議，也能與朋友連線對戰、觀看 AI 示範對局與重播。內含兩種模式的完整玩法、棋子圖鑑、規則與交戰查詢，每回合限時 60 秒。">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#083842">
-<meta name="description" content="融合傳統陸軍棋與陸海空聯合全域軍棋的線上暗棋遊戲。與十一位歷史人物風格的 AI 對弈，或請其中一位當幕僚，也能和朋友連線對戰。">
+<meta name="description" content="線上暗棋遊戲，可以選擇傳統陸軍棋或陸海空全域兩種模式。與十一位歷史人物風格的 AI 對弈，或請其中一位當幕僚，也能和朋友連線對戰。">
 <meta property="og:type" content="website">
 <meta property="og:title" content="聯合軍棋">
-<meta property="og:description" content="打開就能玩的線上暗棋：和十一位歷史人物風格的 AI 對弈，或傳連結找朋友對戰。">
+<meta property="og:description" content="打開就能玩的線上暗棋，有傳統陸軍棋與陸海空全域兩種模式：和十一位歷史人物風格的 AI 對弈，或傳連結找朋友對戰。">
 <meta property="og:url" content="https://spheracles.github.io/joint-junqi/">
 <meta property="og:image" content="https://spheracles.github.io/joint-junqi/img/share.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -45,24 +45,43 @@
 </main>
 <noscript><p style="padding:24px">這個遊戲需要開啟 JavaScript 才能執行。</p></noscript>
 <script>
-// GitHub Pages 的每個檔案各自快取最多十分鐘，網站剛更新時可能新舊混用而無法啟動。遇到這種情況就重新抓一次再開。
-(() => {
-  const started = () => document.querySelector('.nav a');
+// GitHub Pages 的每個檔案各自快取最多十分鐘，網站剛更新時，瀏覽器裡可能新舊混用。
+// 同一次更新的檔案修改時間都相同，所以開啟後逐一核對：有舊檔，或遊戲沒能啟動，就重抓檔案再重新整理。
+addEventListener('DOMContentLoaded', async () => {
+  const up = 'up' in document.body.dataset; // js/main.js 執行到最後才會留下的記號
   const tries = (n) => { try { if (n !== undefined) sessionStorage.setItem('retry', n); return Number(sessionStorage.getItem('retry')); } catch { return 9; } };
-  let busy = false;
-  addEventListener('error', () => {
-    if (busy || started()) return;
-    busy = true;
-    if (tries() > 2) {
-      document.querySelector('main').innerHTML = '<p style="padding:24px">遊戲沒有順利載入，可能是網站剛更新或網路不穩。請過幾分鐘再重新整理。</p>';
-      return;
-    }
+  const timeOf = (r) => (r.ok ? Date.parse(r.headers.get('last-modified')) : NaN);
+  const differ = (a, b) => Math.abs(a - b) > 20000; // 同一次更新只差幾秒；沒有時間可比時為否
+  const renew = async ([url, time]) => differ(timeOf(await fetch(url, { cache: 'reload' })), time); // 重抓一個檔案，回傳原本是不是舊檔
+  const page = location.pathname;
+  const files = new Map();
+  // 從入口開始，順著程式碼裡的路徑找出所有檔案
+  const visit = async (url) => {
+    if (files.has(url)) return;
+    files.set(url, NaN);
+    const r = await fetch(url, { cache: up ? 'default' : 'reload' });
+    files.set(url, timeOf(r));
+    const code = url.endsWith('.js') ? await r.text() : '';
+    await Promise.all(Array.from(code.matchAll(/'(\.\.?\/[^']+\.js)'/g), (m) => visit(new URL(m[1], url).href)));
+  };
+  let again = !up;
+  try {
+    const born = timeOf(await fetch(page));
+    const own = Array.from(document.querySelectorAll('script[src], link[rel="stylesheet"]'), (x) => x.src || x.href);
+    await Promise.all(own.filter((x) => x.startsWith(location.origin)).map(visit));
+    const odd = up ? [...files].filter(([, time]) => differ(time, born)) : [];
+    if (odd.length) again = await renew([page, born]) || await renew(odd[0]);
+    if (odd.length && again) await Promise.all(odd.map(renew));
+  } catch {
+    again = false; // 離線，或這個環境不允許自行抓檔案
+  }
+  if (again && tries() < 3) {
     tries(tries() + 1);
-    const files = performance.getEntriesByType('resource').map((x) => x.name).filter((x) => x.startsWith(location.origin) && /\.(js|css)$/.test(x));
-    Promise.allSettled(files.map((x) => fetch(x, { cache: 'reload' }))).then(() => location.reload());
-  }, true);
-  addEventListener('load', () => { if (started()) tries(0); });
-})();
+    location.reload();
+  } else if (!up) {
+    document.querySelector('main').innerHTML = '<p style="padding:24px">遊戲沒有順利載入，可能是網站剛更新或網路不穩。請過幾分鐘再重新整理。</p>';
+  } else if (!again) tries(0);
+});
 </script>
 <script type="module" src="js/main.js"></script>
 </body>

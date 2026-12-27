@@ -210,3 +210,4 @@ function route() {
 put($('.nav'), NAV.map(([k, name, ic]) => h('a', { href: `#${k}` }, icon(ic, 22), name)));
 addEventListener('hashchange', route);
 route();
+document.body.dataset.up = ''; // 告訴 index.html：已經順利啟動
