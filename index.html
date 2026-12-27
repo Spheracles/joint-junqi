@@ -44,6 +44,26 @@
   <section class="view" id="v-match"></section>
 </main>
 <noscript><p style="padding:24px">這個遊戲需要開啟 JavaScript 才能執行。</p></noscript>
+<script>
+// GitHub Pages 的每個檔案各自快取最多十分鐘，網站剛更新時可能新舊混用而無法啟動。遇到這種情況就重新抓一次再開。
+(() => {
+  const started = () => document.querySelector('.nav a');
+  const tries = (n) => { try { if (n !== undefined) sessionStorage.setItem('retry', n); return Number(sessionStorage.getItem('retry')); } catch { return 9; } };
+  let busy = false;
+  addEventListener('error', () => {
+    if (busy || started()) return;
+    busy = true;
+    if (tries() > 2) {
+      document.querySelector('main').innerHTML = '<p style="padding:24px">遊戲沒有順利載入，可能是網站剛更新或網路不穩。請過幾分鐘再重新整理。</p>';
+      return;
+    }
+    tries(tries() + 1);
+    const files = performance.getEntriesByType('resource').map((x) => x.name).filter((x) => x.startsWith(location.origin) && /\.(js|css)$/.test(x));
+    Promise.allSettled(files.map((x) => fetch(x, { cache: 'reload' }))).then(() => location.reload());
+  }, true);
+  addEventListener('load', () => { if (started()) tries(0); });
+})();
+</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>
