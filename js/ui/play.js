@@ -309,6 +309,7 @@ export class PlayScreen {
     const V = m.view(side);
     const ev = m.act(a);
     if (!ev) return false;
+    this.keep(); // 先存檔再播動畫，中途離開也不會漏掉這一步
     this.o.link?.sent(a, side);
     this.busy = true;
     board.hint();
@@ -332,7 +333,6 @@ export class PlayScreen {
     this.busy = false;
     if (this.dead) return true;
     this.chat(ev, side);
-    this.keep();
     this.refresh();
     return true;
   }
@@ -482,8 +482,15 @@ export class PlayScreen {
   }
 
   // ── 結束與離開 ──
+  /** 還沒下完就記住進度；下完了就改存成棋譜。 */
   keep() {
-    if (this.local && !this.m.over) keepGame(this.m.game.key, { rec: this.m.toRecord(), side: this.side, adviser: this.o.adviser || null });
+    const { m } = this;
+    const rec = m.toRecord();
+    if (this.local) {
+      if (m.over) dropGame(m.game.key);
+      else keepGame(m.game.key, { rec, side: this.side, adviser: this.o.adviser || null });
+    }
+    if (m.over && this.kind !== 'replay') addRecord(rec);
   }
 
   finish() {
@@ -491,8 +498,7 @@ export class PlayScreen {
     this.done = true;
     const { m } = this;
     const { over } = m;
-    if (this.local) dropGame(m.game.key);
-    if (this.kind !== 'replay') addRecord(m.toRecord());
+    this.keep();
     this.o.link?.ended();
     this.eye = 'all';
     this.hot = false;
