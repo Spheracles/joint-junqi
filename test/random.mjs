@@ -2,6 +2,7 @@
 import * as R from '../js/core/rules.js';
 import * as P from '../js/core/pieces.js';
 import * as B from '../js/core/board.js';
+import { GAMES } from '../js/core/games.js';
 
 export function rng(seed) {
   let s = seed >>> 0 || 1;
@@ -10,21 +11,19 @@ export function rng(seed) {
     return s / 4294967296;
   };
 }
-export function randomDeploy(rand) {
-  // 先放限制多的棋子
-  const order = [];
-  for (const p of P.PIECES) for (let k = 0; k < p.count; k++) order.push(p.id);
-  const tight = (t) => (t === P.T.FLG ? 0 : P.BRANCH[t] ? 1 : P.IS_WEAPON[t] ? 2 : P.IS_FIXED[t] ? 3 : 4);
-  order.sort((a, b) => tight(a) - tight(b));
-  const free = new Set(R.HOME);
+/** 隨機但合法的佈陣；G 為玩法，省略時是陸海空全域。能放的位置越少的棋種越先放。 */
+export function randomDeploy(rand, G = GAMES.theater) {
+  const room = G.PIECES.map((p) => G.HOME.filter((c) => G.canPlace(p.id, c)).length);
+  const order = G.PIECES.flatMap((p) => Array(p.count).fill(p.id)).sort((a, b) => room[a] - room[b] || a - b);
+  const free = new Set(G.HOME);
   const list = [];
   for (const t of order) {
-    const opts = [...free].filter((c) => R.canPlace(t, c));
+    const opts = [...free].filter((c) => G.canPlace(t, c));
     const c = opts[(rand() * opts.length) | 0];
     free.delete(c);
     list.push([c, t]);
   }
-  return R.packDeploy(list);
+  return G.packDeploy(list);
 }
 const key = (a) => R.encodeAction(a);
 

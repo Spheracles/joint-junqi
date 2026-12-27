@@ -79,5 +79,5 @@ export const ai = {
   think: (arg) => run('think', arg),
   advise: (arg) => run('advise', arg),
   deploy: (arg) => run('deploy', arg),
-  prior: () => run('prior', {}),
+  prior: (game) => run('prior', { game }),
 };

@@ -1,5 +1,5 @@
 // 玩家用的情報與勝算：與 AI 使用同一套公開資訊推理。
-import { guesses } from '../core/intel.js';
+import { guesses } from '../core/belief.js';
 import { Brain, openingPrior, usePrior } from '../ai/brain.js';
 import { personaStyles } from '../ai/personas.js';
 import { ai } from '../ai/client.js';

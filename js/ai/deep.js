@@ -9,7 +9,6 @@ import { landTurns } from './geo.js';
 import { mulberry } from './random.js';
 
 const SITE = { city: 16, depot: 26, airbase: 9, anchor: 12, camp: 3 };
-const CAP = 260; // 單次推演差距的上限，避免奪旗之類的極端值淹沒其他資訊
 
 /** 以完全資訊評估推演後的局面（正值對 me 有利）。 */
 export function worthOf(S, me, flagCells) {
@@ -40,26 +39,19 @@ export function worthOf(S, me, flagCells) {
  * 同一次抽樣裡，所有候選面對相同的暗棋配置與相同的亂數，比較才公平。
  *
  * @param {object} o
- * @param {Brain} o.brain 已對 S 做過 rank() 的大腦
- * @param {Brain} o.fast 推演時雙方共用的快速大腦
- * @param {object} o.S 己方視角局面
- * @param {Intel} o.intel 己方情報
- * @param {Float64Array} o.foeP 對手對我方棋子的看法（只由公開資訊推得）
- * @param {Array} o.ranked rank() 的結果
+ * @param {Array} o.ranked rank() 的結果，會依推演結果重新排序
+ * @param {(rand:() => number) => (f:object) => number} o.world 抽出一種可能，回傳「先走 f 之後的價值」
+ * @param {() => number} o.rand 亂數
  * @param {number} o.ms 時間預算（毫秒）
  * @param {number} o.rolls 推演次數上限
+ * @param {number} o.cap 單次推演差距的上限，避免奪旗之類的極端值淹沒其他資訊
+ * @param {number} [o.trust] 樣本不多時，有多相信推演結果
  */
-export function deepen({
-  brain, fast, S, intel, foeP, ranked, ms = 900, rolls = 240, top = 7, horizon = 6, weight = 0.8, margin = 26,
-  clock = () => performance.now(),
-}) {
+export function race({ ranked, world, rand, ms, rolls, top, weight, margin, cap, trust = 60, clock = () => performance.now() }) {
   const best = ranked[0];
   if (!best) return ranked;
   let pool = ranked.filter((f) => f.score > best.score - margin).slice(0, top);
   if (pool.length < 2) return ranked;
-  const me = S.side;
-  const P = brain.sc.P;
-  const rand = brain.rand;
   const end = clock() + ms;
   for (const f of pool) {
     f.base = f.score;
@@ -75,7 +67,7 @@ export function deepen({
     const varr = f.dn > 1 ? Math.max(1, (f.dq - f.ds * mean) / (f.dn - 1)) : 2500;
     const se2 = varr / f.dn;
     // 樣本越少、變異越大，就越相信原本的判斷
-    f.deep = mean * (1 / (1 + se2 / 60));
+    f.deep = mean * (1 / (1 + se2 / trust));
     f.score = f.base + weight * f.deep;
   };
   let spent = 0;
@@ -89,29 +81,17 @@ export function deepen({
     const loops = Math.max(2, Math.floor(share / field.length));
     for (let n = 0; n < loops; n++) {
       if (clock() > end) break outer;
-      const types = intel.sample(P, rand);
-      const F = S.clone();
-      F.cfg = { ...S.cfg, light: 1 };
-      const base = (1 - me) * PER_SIDE;
-      for (let k = 0; k < PER_SIDE; k++) F.T[base + k] = types[k];
-      const flags = [0, 0];
-      for (let id = 0; id < PIECE_MAX; id++) if (F.T[id] === T.FLG) flags[sideOf(id)] = F.C[id];
-      const seed = (rand() * 4294967296) >>> 0;
+      const roll = world(rand);
       let ref = 0;
       for (const f of field.sort((a, b) => (b === lead) - (a === lead))) {
-        const G = F.clone();
-        apply(G, f.a);
-        const beliefs = me === 0 ? [P, foeP] : [foeP, P];
-        fast.rand = mulberry(seed);
-        for (let k = 0; k < horizon && !G.over; k++) apply(G, fast.quick(viewFor(G, G.side), beliefs[G.side]));
-        const v = worthOf(G, me, flags);
+        const v = roll(f);
         spent++;
         if (f === lead) {
           ref = v;
           f.dn++;
           continue;
         }
-        const d = Math.max(-CAP, Math.min(CAP, v - ref));
+        const d = Math.max(-cap, Math.min(cap, v - ref));
         f.dn++;
         f.ds += d;
         f.dq += d * d;
@@ -128,4 +108,42 @@ export function deepen({
   ranked.rolls = spent;
   ranked.worlds = worlds;
   return ranked;
+}
+
+/**
+ * 陸海空全域的深算。
+ * @param {object} o
+ * @param {Brain} o.brain 已對 S 做過 rank() 的大腦
+ * @param {Brain} o.fast 推演時雙方共用的快速大腦
+ * @param {object} o.S 己方視角局面
+ * @param {Intel} o.intel 己方情報
+ * @param {Float64Array} o.foeP 對手對我方棋子的看法（只由公開資訊推得）
+ * @param {Array} o.ranked rank() 的結果
+ */
+export function deepen({
+  brain, fast, S, intel, foeP, ranked, ms = 900, rolls = 240, top = 7, horizon = 6, weight = 0.8, margin = 26, clock,
+}) {
+  const me = S.side;
+  const { P } = brain.sc;
+  const beliefs = me === 0 ? [P, foeP] : [foeP, P];
+  return race({
+    ranked, ms, rolls, top, weight, margin, clock, cap: 260, rand: brain.rand,
+    world: (rand) => {
+      const types = intel.sample(P, rand);
+      const F = S.clone();
+      F.cfg = { ...S.cfg, light: 1 };
+      const base = (1 - me) * PER_SIDE;
+      for (let k = 0; k < PER_SIDE; k++) F.T[base + k] = types[k];
+      const flags = [0, 0];
+      for (let id = 0; id < PIECE_MAX; id++) if (F.T[id] === T.FLG) flags[sideOf(id)] = F.C[id];
+      const seed = (rand() * 4294967296) >>> 0;
+      return (f) => {
+        const G = F.clone();
+        apply(G, f.a);
+        fast.rand = mulberry(seed);
+        for (let k = 0; k < horizon && !G.over; k++) apply(G, fast.quick(viewFor(G, G.side), beliefs[G.side]));
+        return worthOf(G, me, flags);
+      };
+    },
+  });
 }

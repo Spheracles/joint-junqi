@@ -2,24 +2,11 @@
 // 所有數字都來自同一次計算，不另外編造。
 
 import { FACILITIES, FAC_AT, FACILITY_NAME, nameOf } from '../core/board.js';
-import { AIR, NAVY, PER_SIDE, T, TYPES, UNKNOWN_NAME, nameOfType } from '../core/pieces.js';
-import { VOICES } from '../data/voices.js';
-import { BIOS } from '../data/bios.js';
+import { AIR, NAVY, T, TYPES, nameOfType } from '../core/pieces.js';
+import { PIECE_MAX, sideOf } from '../core/rules.js';
+import { balance, battleFacts, compose, pct } from './speech.js';
 
-const pct = (p) => `${Math.round(Math.max(0, Math.min(1, p)) * 100)}%`;
-const pick = (list, rand) => list[Math.floor(rand() * list.length) % list.length];
-
-/** 說明一枚敵棋最可能是誰。 */
-export function suspect(sc, id) {
-  const S = sc.S;
-  if (S.T[id] < TYPES) return nameOfType(S.T[id]);
-  const k = id - sc.base;
-  const list = sc.types[k].map((t) => [t, sc.P[k * TYPES + t]]).sort((a, b) => b[1] - a[1]);
-  if (list.length === 1) return `已可斷定是${nameOfType(list[0][0])}`;
-  const top = list.slice(0, 2).filter(([, p]) => p > 0.08);
-  if (!top.length) return `共有 ${list.length} 種可能`;
-  return `最可能是${top.map(([t, p]) => `${nameOfType(t)}（${pct(p)}）`).join('或')}`;
-}
+const G = { PIECE_MAX, TYPES, nameOf, nameOfType, sideOf };
 
 const siteName = (cell) => {
   const f = FAC_AT[cell];
@@ -66,14 +53,7 @@ export function facts(brain, f) {
   const out = [];
   const { a } = f;
   if (f.kind === 'attack') {
-    const cell = S.C[f.target];
-    out.push(`${nameOf(cell)} 的${S.T[f.target] >= TYPES ? UNKNOWN_NAME[S.T[f.target] - TYPES] : '敵棋'}${S.T[f.target] >= TYPES ? suspect(sc, f.target) : `是${nameOfType(S.T[f.target])}`}。`);
-    const odds = [`勝 ${pct(f.pw)}`];
-    if (f.pb > 0.01) odds.push(`同歸 ${pct(f.pb)}`);
-    if (f.pl > 0.01) odds.push(`敗 ${pct(f.pl)}`);
-    if (f.pn > 0.01) odds.push(`無結果 ${pct(f.pn)}`);
-    out.push(`推算${odds.join('、')}。`);
-    if (f.flag > 0.12) out.push(`軍旗在這裡的機率是 ${pct(f.flag)}。`);
+    out.push(...battleFacts(G, sc, f));
   } else if (f.kind === 'recon') {
     const n = sc.types[f.target - sc.base].length;
     out.push(`${nameOf(S.C[f.target])} 的棋子目前還有 ${n} 種可能，翻開它最能縮小範圍。`);
@@ -98,42 +78,12 @@ export function facts(brain, f) {
 }
 
 /** 組成一則幕僚建議。 */
-export function advice(brain, f, rand) {
-  const { S } = brain;
-  const id = brain.persona.id;
-  const voice = VOICES[id];
-  const bio = BIOS[id];
-  const risk = riskOf(f);
-  // 沒有任何模型明顯加分時，以貢獻最大者為準
-  let m = f.model;
-  if (m < 0 && f.minds?.length) m = f.minds.indexOf(Math.max(...f.minds));
-  if (m < 0) m = 0;
-  return {
-    a: f.a,
-    id: f.id,
-    b: f.b,
-    kind: f.kind,
-    target: f.target,
-    title: headline(S, f.a),
-    model: m,
-    modelName: bio.models[m][0],
-    line: pick(voice.model[m], rand),
-    facts: facts(brain, f),
-    risk,
-    tail: pick(voice.tail[risk], rand),
-    minds: (f.minds || []).map((x) => Math.round(x * 10) / 10),
-    score: Math.round(f.score * 10) / 10,
-    odds: f.kind === 'attack' ? [f.pw, f.pb, f.pl, f.pn] : null,
-  };
-}
+export const advice = (brain, f, rand) => compose('theater', brain, f, rand, { title: headline(brain.S, f.a), facts: facts(brain, f), risk: riskOf(f) });
 
 /** 局勢摘要：兩三句話，都是可驗證的判斷。 */
 export function overview(brain) {
-  const { S, sc, ctx } = brain;
-  const out = [];
-  out.push(`敵方還有 ${countFoe(S)} 枚棋子，已摸清 ${pct(ctx.known)} 的身分。`);
-  if (Math.abs(ctx.lead) < 0.04) out.push('雙方子力相當。');
-  else out.push(ctx.lead > 0 ? `我方子力領先約 ${pct(ctx.lead)}。` : `我方子力落後約 ${pct(-ctx.lead)}。`);
+  const { S, ctx } = brain;
+  const out = balance(G, brain);
   if (ctx.siege > 0.3 && brain.flagCell >= 0) out.push(`敵棋正在接近 ${nameOf(brain.flagCell)} 的軍旗，務必留心。`);
   else if (ctx.hot >= 0 && ctx.hotV > 9) out.push(`最該留意的是 ${nameOf(S.C[ctx.hot])} 的${nameOfType(S.T[ctx.hot])}，敵方下一步可能攻擊它。`);
   if (ctx.cutMe) out.push('兵站已失守，重武器受到限制。');
@@ -141,9 +91,3 @@ export function overview(brain) {
   if (flag && flag.p > 0.45) out.push(`敵方軍旗很可能在 ${nameOf(flag.cell)}（${pct(flag.p)}）。`);
   return out.join('');
 }
-const countFoe = (S) => {
-  const base = (1 - S.side) * PER_SIDE;
-  let n = 0;
-  for (let id = base; id < base + PER_SIDE; id++) if (S.C[id] >= 0) n++;
-  return n;
-};

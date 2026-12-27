@@ -1,10 +1,6 @@
 // 一場對局的邏輯：局面、計時、紀錄、雙方情報。不碰畫面，也不碰網路。
 
-import { BRANCH } from '../core/pieces.js';
-import { Intel } from '../core/intel.js';
-import {
-  DEFAULT_CONFIG, TURN_SECONDS, apply, decodeAction, encodeAction, isLegal, newGame, viewFor,
-} from '../core/rules.js';
+import { gameOf } from '../core/games.js';
 
 export const newId = () => Math.random().toString(36).slice(2, 10);
 
@@ -16,22 +12,24 @@ export class Match {
    * @param {object} o
    * @param {string} o.kind pve｜adviser｜hotseat｜online｜watch｜exhibit｜replay
    * @param {[string,string]} o.deploys 雙方佈陣字串
-   * @param {object} o.cfg 規則設定
+   * @param {object} o.cfg 規則設定；game 決定是陸軍棋或陸海空全域
    * @param {Array} o.seats 雙方座位：{type:'human'|'ai'|'remote', name, persona, level}
    */
   constructor({ id = newId(), kind, deploys, cfg = {}, seats, seed = (Math.random() * 1e9) | 0 }) {
     this.id = id;
     this.kind = kind;
     this.deploys = deploys;
-    this.cfg = { ...DEFAULT_CONFIG, ...cfg };
+    this.game = gameOf(cfg);
+    this.cfg = { ...this.game.DEFAULT_CONFIG, ...cfg };
     this.seats = seats;
     this.seed = seed;
-    this.limit = TURN_SECONDS * 1000;
+    this.limit = this.game.TURN_SECONDS * 1000;
     this.handlers = {};
     this.reset();
   }
 
   reset() {
+    const { Intel, newGame } = this.game;
     this.S = newGame(this.deploys, this.cfg);
     this.its = [Intel.start(this.S, 0), Intel.start(this.S, 1)];
     // 只看公開資訊的旁觀者：用來推估「對手眼中的我」
@@ -58,6 +56,7 @@ export class Match {
   get over() { return this.S.over; }
 
   view(side) {
+    const { viewFor } = this.game;
     if (side === 'all') return this.S.clone();
     if (side === 'none') return viewFor(viewFor(this.S, 0), 1);
     return viewFor(this.S, side);
@@ -66,18 +65,20 @@ export class Match {
   /** 時間用完時該採取的行動：沒下過命令算違規，否則只是結束回合。 */
   timeoutAction() { return { k: this.acts ? 'end' : 'time' }; }
 
+  isLegal(a) { return this.game.isLegal(this.S, a); }
+
   /**
    * 執行一個行動並通知訂閱者。
    * @returns {Array|null} 事件；不合法時為 null
    */
   act(a) {
-    if (!isLegal(this.S, a)) return null;
+    if (!this.isLegal(a)) return null;
     const side = this.S.side;
     const ply = this.S.ply;
     const before = [this.view(0), this.view(1)];
     const types = this.S.T;
     const ev = [];
-    apply(this.S, a, ev);
+    this.game.apply(this.S, a, ev);
     this.learn(ev, types);
     this.log.push({ a, ply, side });
     if (this.S.ply !== ply) {
@@ -95,7 +96,7 @@ export class Match {
 
   learn(ev, types) {
     for (const it of this.its) for (const v of ev) it.observe(v, types);
-    const shown = types.map((t, id) => (this.S.R[id] ? t : 36 + BRANCH[t]));
+    const shown = types.map((t, id) => (this.S.R[id] ? t : this.game.maskOf(t)));
     for (const it of this.pub) for (const v of ev) it.observePublic(v, shown);
   }
 
@@ -107,13 +108,13 @@ export class Match {
     return {
       v: 1, id: this.id, kind: this.kind, at: Date.now(), deploys: this.deploys, cfg: this.cfg,
       seats: this.seats.map(({ type, name, persona, level }) => ({ type, name, persona, level })),
-      log: this.log.map((e) => encodeAction(e.a)).join(','), over: this.S.over, ply: this.S.ply,
+      log: this.log.map((e) => this.game.encodeAction(e.a)).join(','), over: this.S.over, ply: this.S.ply,
     };
   }
 
   static fromRecord(r, kind = r.kind) {
     const m = new Match({ id: r.id, kind, deploys: r.deploys, cfg: r.cfg, seats: r.seats });
-    m.script = r.log ? r.log.split(',').map(decodeAction) : [];
+    m.script = r.log ? r.log.split(',').map(m.game.decodeAction) : [];
     return m;
   }
 
@@ -123,11 +124,11 @@ export class Match {
     this.fast = true;
     for (let k = 0; k < n && k < script.length && !this.S.over; k++) {
       const a = script[k];
-      if (!isLegal(this.S, a)) break;
+      if (!this.isLegal(a)) break;
       const { side, ply } = this.S;
       const types = this.S.T;
       const ev = [];
-      apply(this.S, a, ev);
+      this.game.apply(this.S, a, ev);
       this.learn(ev, types);
       this.log.push({ a, ply, side });
       if (this.S.ply !== ply) this.acts = 0;
