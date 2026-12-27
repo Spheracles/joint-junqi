@@ -1,9 +1,9 @@
 // 幕僚建議的完整性：跑許多局，確認每一則建議都合法、有路線可畫、說明文字與數字都齊全。
 // 用法：node test/advice.mjs [起始編號] [秒數]
-import { createHost, LEVELS } from '../docs/js/ai/host.js';
-import { PERSONAS } from '../docs/js/ai/personas.js';
-import { allActions, isLegal, orderPath } from '../docs/js/core/rules.js';
-import { Match } from '../docs/js/ui/match.js';
+import { createHost, LEVELS } from '../js/ai/host.js';
+import { PERSONAS } from '../js/ai/personas.js';
+import { allActions, isLegal, orderPath } from '../js/core/rules.js';
+import { Match } from '../js/ui/match.js';
 
 LEVELS.max.ms = 12;
 LEVELS.max.rolls = 8;

@@ -1,7 +1,7 @@
-import { makeFormation } from '../docs/js/ai/formation.js';
-import * as R from '../docs/js/core/rules.js';
-import * as P from '../docs/js/core/pieces.js';
-import { cellOf, idx } from '../docs/js/core/board.js';
+import { makeFormation } from '../js/ai/formation.js';
+import * as R from '../js/core/rules.js';
+import * as P from '../js/core/pieces.js';
+import { cellOf, idx } from '../js/core/board.js';
 import { rng } from './random.mjs';
 const t0 = Date.now();
 for (let i = 0; i < 500; i++) {

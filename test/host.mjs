@@ -1,7 +1,7 @@
 // AI 主機的基本行為：開局、思考、幕僚建議、只問一枚棋子。
-import * as R from '../docs/js/core/rules.js';
-import { Intel } from '../docs/js/core/intel.js';
-import { createHost } from '../docs/js/ai/host.js';
+import * as R from '../js/core/rules.js';
+import { Intel } from '../js/core/intel.js';
+import { createHost } from '../js/ai/host.js';
 const host = createHost();
 const d0 = host.deploy({ persona: 'zhuge', seed: 5 });
 const d1 = host.deploy({ persona: 'rommel', seed: 6 });

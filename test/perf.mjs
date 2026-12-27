@@ -1,7 +1,7 @@
-import * as R from '../docs/js/core/rules.js';
-import { Intel } from '../docs/js/core/intel.js';
-import { Brain, openingPrior, mulberry } from '../docs/js/ai/brain.js';
-import { makeFormation } from '../docs/js/ai/formation.js';
+import * as R from '../js/core/rules.js';
+import { Intel } from '../js/core/intel.js';
+import { Brain, openingPrior, mulberry } from '../js/ai/brain.js';
+import { makeFormation } from '../js/ai/formation.js';
 const rand = mulberry(9);
 const S = R.newGame([makeFormation({}, rand), makeFormation({}, rand)], {});
 const its = [Intel.start(S, 0), Intel.start(S, 1)];

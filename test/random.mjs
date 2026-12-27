@@ -1,7 +1,7 @@
 // 隨機對局：驗證不變量、行動編碼往返、以及「合法行動不洩漏暗棋」。
-import * as R from '../docs/js/core/rules.js';
-import * as P from '../docs/js/core/pieces.js';
-import * as B from '../docs/js/core/board.js';
+import * as R from '../js/core/rules.js';
+import * as P from '../js/core/pieces.js';
+import * as B from '../js/core/board.js';
 
 export function rng(seed) {
   let s = seed >>> 0 || 1;

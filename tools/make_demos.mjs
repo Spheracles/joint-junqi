@@ -1,10 +1,10 @@
-// 產生示範棋譜：讓兩位人物以完整棋力對弈，挑出以奪旗收場的對局，寫成 docs/js/data/demos.js。
+// 產生示範棋譜：讓兩位人物以完整棋力對弈，挑出以奪旗收場的對局，寫成 js/data/demos.js。
 // 用法：node tools/make_demos.mjs（四組並行）
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { writeFileSync } from 'node:fs';
-import { Match } from '../docs/js/ui/match.js';
-import { createHost } from '../docs/js/ai/host.js';
-import { BIOS } from '../docs/js/data/bios.js';
+import { Match } from '../js/ui/match.js';
+import { createHost } from '../js/ai/host.js';
+import { BIOS } from '../js/data/bios.js';
 
 const PAIRS = [['napoleon', 'sunwu'], ['chinggis', 'takenaka'], ['jeanne', 'constantine'], ['rommel', 'zhuge']];
 
@@ -31,7 +31,7 @@ if (isMainThread) {
   })));
   const list = all.filter(Boolean).slice(0, 3);
   for (const r of all) console.log(r && [r.id, r.over, r.ply / 2, r.log.length]);
-  writeFileSync(new URL('../docs/js/data/demos.js', import.meta.url), `// 示範棋譜：由 tools/make_demos.mjs 產生，雙方都由電腦操作。\nexport const DEMOS = ${JSON.stringify(list, null, 1)};\n`);
+  writeFileSync(new URL('../js/data/demos.js', import.meta.url), `// 示範棋譜：由 tools/make_demos.mjs 產生，雙方都由電腦操作。\nexport const DEMOS = ${JSON.stringify(list, null, 1)};\n`);
 } else {
   const { pair, i } = workerData;
   let best = null;

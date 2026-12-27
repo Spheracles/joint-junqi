@@ -1,9 +1,9 @@
 // 自我對弈：量測勝負型態、局長與思考時間。
-import * as R from '../docs/js/core/rules.js';
-import * as P from '../docs/js/core/pieces.js';
-import { Intel } from '../docs/js/core/intel.js';
-import { Brain, openingPrior, mulberry } from '../docs/js/ai/brain.js';
-import { makeFormation } from '../docs/js/ai/formation.js';
+import * as R from '../js/core/rules.js';
+import * as P from '../js/core/pieces.js';
+import { Intel } from '../js/core/intel.js';
+import { Brain, openingPrior, mulberry } from '../js/ai/brain.js';
+import { makeFormation } from '../js/ai/formation.js';
 
 export function play(pa, pb, seed, cfg = {}, hook = null) {
   const rand = mulberry(seed);

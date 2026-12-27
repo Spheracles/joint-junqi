@@ -1,11 +1,11 @@
-// 從示範棋譜裡挑出最適合說明「棋盤提示」的一刻，寫進 docs/js/data/hint.js。
+// 從示範棋譜裡挑出最適合說明「棋盤提示」的一刻，寫進 js/data/hint.js。
 // 事先算好，網頁開啟時只需要快轉一次。用法：node tools/make_hint.mjs
 import { writeFileSync } from 'node:fs';
-import { BRANCH, IS_FIXED, IS_INF, T } from '../docs/js/core/pieces.js';
-import { canOrder } from '../docs/js/core/rules.js';
-import { DEMOS } from '../docs/js/data/demos.js';
-import { reach } from '../docs/js/ui/figures.js';
-import { Match } from '../docs/js/ui/match.js';
+import { BRANCH, IS_FIXED, IS_INF, T } from '../js/core/pieces.js';
+import { canOrder } from '../js/core/rules.js';
+import { DEMOS } from '../js/data/demos.js';
+import { reach } from '../js/ui/figures.js';
+import { Match } from '../js/ui/match.js';
 
 const m = Match.fromRecord(DEMOS[0], 'replay');
 let best = null;
@@ -27,5 +27,5 @@ for (let n = 30; n < m.script.length - 20; n++) {
   if (!best || score > best.score) best = { score, n, army: army.id, navy: navy.id, air: air.id, hit: hit.id };
 }
 const { score, ...pick } = best;
-writeFileSync(new URL('../docs/js/data/hint.js', import.meta.url), `// 由 tools/make_hint.mjs 產生：示範棋譜第幾步、用哪四枚棋子說明提示。\nexport const HINT = ${JSON.stringify(pick)};\n`);
+writeFileSync(new URL('../js/data/hint.js', import.meta.url), `// 由 tools/make_hint.mjs 產生：示範棋譜第幾步、用哪四枚棋子說明提示。\nexport const HINT = ${JSON.stringify(pick)};\n`);
 console.log('評分', score, pick);

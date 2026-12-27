@@ -1,11 +1,11 @@
 // 連線棋譜：隨機對局經過「編碼 → 傳送 → 解碼 → 重建」後，必須與原局完全一致；並測試逾時判定與延遲。
 import assert from 'node:assert/strict';
-import { Match } from '../docs/js/ui/match.js';
-import { Table } from '../docs/js/net/table.js';
-import { encodeLog } from '../docs/js/net/codec.js';
-import { Brain, openingPrior, mulberry } from '../docs/js/ai/brain.js';
-import { makeFormation } from '../docs/js/ai/formation.js';
-import { actionsOf, allActions } from '../docs/js/core/rules.js';
+import { Match } from '../js/ui/match.js';
+import { Table } from '../js/net/table.js';
+import { encodeLog } from '../js/net/codec.js';
+import { Brain, openingPrior, mulberry } from '../js/ai/brain.js';
+import { makeFormation } from '../js/ai/formation.js';
+import { actionsOf, allActions } from '../js/core/rules.js';
 
 const prior = openingPrior();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

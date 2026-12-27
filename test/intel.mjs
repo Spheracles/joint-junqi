@@ -1,7 +1,7 @@
 // 情報推理的正確性：真實身分永遠不可被排除；抽樣必須符合候選與編制。
-import * as R from '../docs/js/core/rules.js';
-import * as P from '../docs/js/core/pieces.js';
-import { Intel } from '../docs/js/core/intel.js';
+import * as R from '../js/core/rules.js';
+import * as P from '../js/core/pieces.js';
+import { Intel } from '../js/core/intel.js';
 import { rng, randomDeploy } from './random.mjs';
 
 let checks = 0;

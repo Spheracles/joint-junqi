@@ -1,7 +1,7 @@
 // 逐條驗證線上版規則。每一條都對應遊戲概覽「規則介紹」裡寫給玩家看的文字。
-import * as R from '../docs/js/core/rules.js';
-import * as P from '../docs/js/core/pieces.js';
-import * as B from '../docs/js/core/board.js';
+import * as R from '../js/core/rules.js';
+import * as P from '../js/core/pieces.js';
+import * as B from '../js/core/board.js';
 
 const { T } = P;
 const at = B.cellOf;
