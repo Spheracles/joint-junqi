@@ -1,15 +1,30 @@
 // 棋盤畫面：地圖、航線、設施旗幟、棋子、提示、箭頭與交戰動畫。
 // 只負責「把某個視角的局面畫出來」，不判斷規則，也拿不到被遮蔽的身分。
+// 棋盤可以轉向：對局時紅藍一上一下，隨時可以對調。轉向只影響畫在哪裡，格子編號不變。
 
 import { CELLS, FACILITIES, NODES, ROUTES, SIZE, cellOf, colOf, nameOf, rowOf } from '../core/board.js';
 import { BRANCH, PIECES, RESULT_NAME, TYPES, nameOfType } from '../core/pieces.js';
 import { PIECE_MAX, sideOf } from '../core/rules.js';
 import { emblem, h, icon, put, reduced, s, wait } from './dom.js';
 
-const X = (cell) => colOf(cell);
-const Y = (cell) => SIZE - 1 - rowOf(cell);
-const mid = (cell) => [X(cell) * 100 + 50, Y(cell) * 100 + 50];
 const COMFORT = 44; // 手指好按的格寬
+const EDGE = 0.56; // 座標條的寬度，以格為單位（與 board.css 一致）
+const LAST = SIZE - 1;
+
+/** 兩種擺法。xy 把欄、列換成畫面上由左上角算起的位置；地形兩岸對稱，所以共用同一張地圖。 */
+const WAYS = {
+  red: { xy: (c, r) => [LAST - r, LAST - c] }, // 紅軍（西岸）在下
+  blue: { xy: (c, r) => [r, c] }, // 藍軍（東岸）在下
+};
+for (const w of Object.values(WAYS)) {
+  w.x = new Uint8Array(CELLS);
+  w.y = new Uint8Array(CELLS);
+  w.cell = new Uint16Array(CELLS); // 畫面位置 → 格子
+  for (let i = 0; i < CELLS; i++) {
+    [w.x[i], w.y[i]] = w.xy(colOf(i), rowOf(i));
+    w.cell[w.y[i] * SIZE + w.x[i]] = i;
+  }
+}
 
 export class BoardView {
   /**
@@ -17,9 +32,11 @@ export class BoardView {
    * @param {(cell:number) => void} [o.onTap] 點選某一格
    * @param {boolean} [o.controls] 是否附縮放按鈕
    * @param {string} [o.label] 給輔助技術的名稱
+   * @param {'red'|'blue'} [o.way] 哪一方在下，之後可用 orient 更換
    */
-  constructor({ onTap = null, controls = true, label = '棋盤' } = {}) {
+  constructor({ onTap = null, controls = true, label = '棋盤', way = 'red' } = {}) {
     this.onTap = onTap;
+    this.way = way;
     this.zoom = 1;
     this.c = 40;
     this.faces = new Array(PIECE_MAX).fill('');
@@ -27,25 +44,27 @@ export class BoardView {
     this.speed = 1;
     this.cursor = cellOf('E5');
 
-    this.sites = FACILITIES.map((f) => h('i', { class: 'site', style: { '--x': X(f.cell), '--y': Y(f.cell) } }));
+    this.sites = FACILITIES.map((f) => this.spot('site', f.cell));
     this.zones = h('div', { class: 'bv-zones' });
     this.hints = h('div', { class: 'bv-hints' });
     this.army = h('div', { class: 'bv-army' });
     this.fxLayer = h('div', { class: 'bv-fx' });
-    this.hover = h('i', { class: 'hl hover', hidden: true });
+    this.hover = this.spot('hl hover', this.cursor);
+    this.hover.hidden = true;
     this.routes = s('g', { class: 'routes' },
-      ROUTES.map((r, k) => s('polyline', { class: `casing r${k}`, points: r.cells.map((c) => mid(c).join()).join(' ') })),
-      ROUTES.map((r, k) => s('polyline', { class: `line r${k}`, points: r.cells.map((c) => mid(c).join()).join(' ') })),
-      NODES.map((n) => s('circle', { cx: mid(n)[0], cy: mid(n)[1], r: 10 })));
+      ROUTES.map((r, k) => this.line(r.cells, `casing r${k}`)),
+      ROUTES.map((r, k) => this.line(r.cells, `line r${k}`)),
+      NODES.map((n) => this.ring(n, null, 10)));
     this.trace = s('g', { class: 'trace' });
     this.shots = s('g', { class: 'trace' });
     this.last = h('div', { class: 'bv-last' });
     this.arrows = s('g', { class: 'arrows' });
+    this.land = h('img', {
+      src: 'img/map-1190.webp', srcset: 'img/map-1190.webp 1190w, img/map-2040.webp 2040w', sizes: '412px',
+      alt: '', draggable: 'false', class: 'bv-img',
+    });
     this.map = h('div', { class: 'bv-map' },
-      h('img', {
-        src: 'img/board-1190.webp', srcset: 'img/board-1190.webp 1190w, img/board-2040.webp 2040w', sizes: '900px',
-        alt: '', draggable: 'false', class: 'bv-img',
-      }),
+      this.land,
       s('svg', { class: 'bv-svg under', viewBox: '0 0 1700 1700', 'aria-hidden': 'true' }, this.routes, this.trace),
       this.zones, this.last, this.hints, this.hover, this.army,
       h('div', { class: 'bv-sites' }, this.sites),
@@ -55,11 +74,11 @@ export class BoardView {
         }, s('path', { d: 'M0 .8L9 5 0 9.200z', class: id })))),
         this.shots, this.arrows),
       this.fxLayer);
-    this.stage = h('div', { class: 'bv-stage' },
-      h('div', { class: 'bv-rows', 'aria-hidden': 'true' }, Array.from({ length: SIZE }, (_, k) => h('span', { text: SIZE - k }))),
-      this.map,
-      h('div', { class: 'bv-corner' }),
-      h('div', { class: 'bv-cols', 'aria-hidden': 'true' }, Array.from({ length: SIZE }, (_, k) => h('span', { text: String.fromCharCode(65 + k) }))));
+    const strip = (cls) => h('div', { class: cls, 'aria-hidden': 'true' }, Array.from({ length: SIZE }, () => h('span')));
+    this.rows = strip('bv-rows');
+    this.cols = strip('bv-cols');
+    this.stage = h('div', { class: 'bv-stage' }, this.rows, this.map, h('div', { class: 'bv-corner' }), this.cols);
+    this.paintNames();
     this.port = h('div', { class: 'bv-port', tabindex: onTap ? 0 : null, role: onTap ? 'application' : 'img', 'aria-label': label }, this.stage);
     this.say = h('div', { class: 'sr', 'aria-live': 'polite' });
     this.el = h('div', { class: 'bv' }, this.port, this.say,
@@ -81,11 +100,30 @@ export class BoardView {
 
   // ── 尺寸與縮放 ──
   layout() {
-    const w = this.port.clientWidth;
-    const t = this.port.clientHeight;
+    const p = this.port;
+    const w = p.clientWidth;
+    const t = p.clientHeight;
     if (!w || !t) return;
+    const focus = this.focus(...(this.size || [w, t]));
+    this.size = [w, t];
     this.base = Math.max(12, Math.min(w, t) / (SIZE + 0.62));
+    const tight = w - t < 112; // 棋盤旁邊放不下縮放鍵，改用標題列的單一縮放鍵
+    this.el.classList.toggle('tight', tight);
+    this.zoomBtn?.classList.toggle('on', tight);
     this.apply();
+    if (this.zoom > 1.02) this.center(focus);
+  }
+
+  /** 畫面中央落在棋盤的哪個位置，以格為單位，從左上角的座標條算起。 */
+  focus(w = this.port.clientWidth, t = this.port.clientHeight) {
+    const { port: p, stage } = this;
+    return [(p.scrollLeft + w / 2 - stage.offsetLeft) / this.c, (p.scrollTop + t / 2 - stage.offsetTop) / this.c];
+  }
+
+  /** 捲動棋盤，讓某個位置落在畫面中央。 */
+  center([x, y]) {
+    this.port.scrollLeft = x * this.c - this.port.clientWidth / 2;
+    this.port.scrollTop = y * this.c - this.port.clientHeight / 2;
   }
 
   apply() {
@@ -93,26 +131,78 @@ export class BoardView {
     this.el.style.setProperty('--c', `${this.c.toFixed(2)}px`);
     this.el.classList.toggle('zoomed', this.zoom > 1.02);
     this.el.classList.toggle('tiny', this.c < 27);
-    this.map.firstChild.sizes = `${Math.round(this.c * SIZE)}px`;
+    this.land.sizes = `${Math.round(this.c * SIZE)}px`; // 放大後自動換成較細緻的地圖
     this.zoomFace();
+  }
+
+  // ── 方向 ──
+  x(cell) { return WAYS[this.way].x[cell]; }
+
+  y(cell) { return WAYS[this.way].y[cell]; }
+
+  mid(cell) { return [this.x(cell) * 100 + 50, this.y(cell) * 100 + 50]; }
+
+  /** 畫面上第 x 欄、第 y 列是哪一格；超出棋盤時取最近的一格。 */
+  cellOn(x, y) {
+    const near = (v) => Math.max(0, Math.min(LAST, Math.floor(v)));
+    return WAYS[this.way].cell[near(y) * SIZE + near(x)];
+  }
+
+  /** 把棋盤轉到另一個方向。所有東西都留在原本的格子上，只是重新擺放。 */
+  orient(way) {
+    if (way === this.way) return;
+    const [x, y] = this.focus();
+    const middle = this.cellOn(x - EDGE, y);
+    this.way = way;
+    this.el.classList.add('still');
+    this.map.querySelectorAll('.at').forEach((el) => this.at(el, el.cell));
+    this.map.querySelectorAll('polyline, circle').forEach((el) => this.plot(el));
+    this.paintNames();
+    this.flipFace();
+    if (this.zoom > 1.02) this.zoomTo(this.zoom, middle);
+    this.spin();
+    this.map.getBoundingClientRect(); // 先讓新位置生效，棋子才不會一枚枚滑過去
+    this.el.classList.remove('still');
+  }
+
+  /** 轉向的過場：棋盤從原本的樣子轉半圈，看得出是同一盤棋。 */
+  spin() {
+    if (reduced() || document.hidden || !this.size) return;
+    this.stage.getAnimations().forEach((a) => a.cancel());
+    this.stage.style.transformOrigin = this.focus().map((v) => `${v * this.c}px`).join(' ');
+    this.stage.animate([{ transform: 'rotate(180deg) scale(.92)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+  }
+
+  /** 左緣標欄名 A–Q，下緣標列號 1–17。 */
+  paintNames() {
+    [...this.rows.children].forEach((el, k) => { el.textContent = nameOf(this.cellOn(0, k))[0]; });
+    [...this.cols.children].forEach((el, k) => { el.textContent = nameOf(this.cellOn(k, 0)).slice(1); });
   }
 
   /** 以某一格為中心縮放。 */
   zoomTo(z, cell = null) {
-    const p = this.port;
-    const old = this.c;
-    const focus = cell === null
-      ? [(p.scrollLeft + p.clientWidth / 2) / old, (p.scrollTop + p.clientHeight / 2) / old]
-      : [X(cell) + 1.1, Y(cell) + 0.5];
+    const focus = cell === null ? this.focus() : [this.x(cell) + EDGE + 0.5, this.y(cell) + 0.5];
     this.zoom = Math.max(1, Math.min(z, Math.max(1, 96 / this.base)));
     this.apply();
-    p.scrollLeft = focus[0] * this.c - p.clientWidth / 2;
-    p.scrollTop = focus[1] * this.c - p.clientHeight / 2;
+    this.center(focus);
   }
 
   zoomBy(f) { this.zoomTo(this.zoom * f); }
 
   fit() { this.zoomTo(1); }
+
+  /** 版面比棋盤高時，放大到剛好填滿高度。 */
+  fill() { this.zoomTo(this.port.clientHeight / Math.max(1, this.port.clientWidth)); }
+
+  /** 目前是不是看著全圖，或剛好填滿的樣子。 */
+  whole() { return this.zoom < 1.02 || Math.abs(this.zoom - this.port.clientHeight / this.port.clientWidth) < 0.02; }
+
+  flipFace() {
+    if (!this.flipBtn) return;
+    const red = this.way === 'red';
+    this.flipBtn.dataset.low = this.way;
+    this.flipBtn.setAttribute('aria-label', `紅藍對調，目前${red ? '藍軍在上、紅軍在下' : '紅軍在上、藍軍在下'}`);
+  }
 
   /** 手機用的單一縮放鍵：在全圖與好按的大小之間切換。 */
   toggleButton() {
@@ -132,8 +222,8 @@ export class BoardView {
   /** 小螢幕上確保某些格子看得清楚。 */
   reveal(cells) {
     if (this.zoom <= 1.02 || !cells.length) return;
-    const xs = cells.map(X);
-    const ys = cells.map(Y);
+    const xs = cells.map((x) => this.x(x));
+    const ys = cells.map((x) => this.y(x));
     const p = this.port;
     const c = this.c;
     const box = [Math.min(...xs) * c, Math.min(...ys) * c, (Math.max(...xs) + 1.7) * c, (Math.max(...ys) + 1.6) * c];
@@ -147,10 +237,9 @@ export class BoardView {
 
   cellAt(e) {
     const r = this.map.getBoundingClientRect();
-    const c = Math.floor(((e.clientX - r.left) / r.width) * SIZE);
-    const y = Math.floor(((e.clientY - r.top) / r.height) * SIZE);
-    if (c < 0 || y < 0 || c >= SIZE || y >= SIZE) return -1;
-    return (SIZE - 1 - y) * SIZE + c;
+    const x = ((e.clientX - r.left) / r.width) * SIZE;
+    const y = ((e.clientY - r.top) / r.height) * SIZE;
+    return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? -1 : this.cellOn(x, y);
   }
 
   listen() {
@@ -158,13 +247,11 @@ export class BoardView {
     this.map.addEventListener('click', (e) => {
       const cell = this.cellAt(e);
       if (cell < 0) return;
-      // 全圖模式下格子太小，第一下先放大到指尖按得準的大小
-      if (this.c < 27 && coarse.matches) {
-        this.zoomTo(COMFORT / this.base, cell);
-        return;
-      }
       this.cursor = cell;
-      this.onTap(cell);
+      // 全圖模式下格子太小，第一下先放大到指尖按得準的大小；可以順便選棋，但不會直接下令
+      const small = this.c < 27 && coarse.matches;
+      if (small) this.zoomTo(COMFORT / this.base, cell);
+      this.onTap(cell, small);
     });
     this.map.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
@@ -174,11 +261,11 @@ export class BoardView {
     });
     this.map.addEventListener('pointerleave', () => { this.hover.hidden = true; });
     this.port.addEventListener('keydown', (e) => {
-      const d = { ArrowUp: SIZE, ArrowDown: -SIZE, ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (d) {
         e.preventDefault();
-        const nx = this.cursor + d;
-        if (nx < 0 || nx >= CELLS || (Math.abs(d) === 1 && rowOf(nx) !== rowOf(this.cursor))) return;
+        const nx = this.cellOn(this.x(this.cursor) + d[0], this.y(this.cursor) + d[1]);
+        if (nx === this.cursor) return;
         this.cursor = nx;
         this.hover.hidden = false;
         this.at(this.hover, nx);
@@ -211,10 +298,39 @@ export class BoardView {
   }
 
   // ── 畫面同步 ──
+  /** 放到某一格，並記住是哪一格，轉向時才能重新擺放。 */
   at(el, cell) {
-    el.style.setProperty('--x', X(cell));
-    el.style.setProperty('--y', Y(cell));
+    el.cell = cell;
+    el.style.setProperty('--x', this.x(cell));
+    el.style.setProperty('--y', this.y(cell));
+    return el;
   }
+
+  spot(cls, cell) { return this.at(h('i', { class: `${cls} at` }), cell); }
+
+  /** 依目前方向算出折線或圓圈的座標。 */
+  plot(el) {
+    const pts = el.cells.map((c) => this.mid(c));
+    if (el.tagName === 'circle') {
+      el.setAttribute('cx', pts[0][0]);
+      el.setAttribute('cy', pts[0][1]);
+      return el;
+    }
+    if (el.skip && pts.length > 1) {
+      const [[x, y], [u, v]] = pts;
+      const d = Math.hypot(u - x, v - y) || 1;
+      pts[0] = [x + ((u - x) / d) * el.skip, y + ((v - y) / d) * el.skip];
+    }
+    el.setAttribute('points', pts.map((p) => p.map(Math.round).join()).join(' '));
+    return el;
+  }
+
+  /** skip：起點往前移多少，避免蓋住出發棋子的字。 */
+  line(cells, cls, tip = null, skip = 0) {
+    return this.plot(Object.assign(s('polyline', { class: cls, 'marker-end': tip && `url(#${tip})` }), { cells, skip }));
+  }
+
+  ring(cell, cls, r) { return this.plot(Object.assign(s('circle', { class: cls, r }), { cells: [cell] })); }
 
   face(id, t, shown) {
     const key = `${t}|${shown}`;
@@ -222,7 +338,7 @@ export class BoardView {
     this.faces[id] = key;
     const el = this.pcs[id];
     const hid = t >= TYPES;
-    el.className = `pc s${sideOf(id)} b${BRANCH[t]}${hid ? ' hid' : ''}${shown ? ' shown' : ''}`;
+    el.className = `pc at s${sideOf(id)} b${BRANCH[t]}${hid ? ' hid' : ''}${shown ? ' shown' : ''}`;
     put(el, h('span', { class: 'pc-b' }, hid ? emblem(BRANCH[t]) : h('b', { text: PIECES[t].face })), shown ? h('i', { class: 'pc-eye' }) : null);
   }
 
@@ -247,31 +363,20 @@ export class BoardView {
       this.face(id, V.T[id], V.R[id]);
       this.at(el, cell);
     }
-    FACILITIES.forEach((f, k) => { this.sites[k].className = `site s${V.ctl[f.id]} k-${f.kind}`; });
+    FACILITIES.forEach((f, k) => { this.sites[k].className = `site at s${V.ctl[f.id]} k-${f.kind}`; });
     this.drawZones(V.marks.filter((m) => V.ply < m.until));
   }
 
   drawZones(marks) {
-    put(this.zones, marks.map((m) => h('i', { class: `zone s${m.side}`, style: { '--x': X(m.c), '--y': Y(m.c) } })));
+    put(this.zones, marks.map((m) => this.spot(`zone s${m.side}`, m.c)));
   }
 
   /** 選取與可行動提示。 */
   hint({ sel = -1, moves = [], hits = [], picks = [], air = false } = {}) {
-    const box = (cls) => (cell) => h('i', { class: `hl ${cls}`, style: { '--x': X(cell), '--y': Y(cell) } });
+    const box = (cls) => (cell) => this.spot(`hl ${cls}`, cell);
     put(this.hints, sel >= 0 && box('sel')(sel), moves.map(box('move')), hits.map(box('hit')), picks.map(box('pick')));
     this.routes.classList.toggle('on', air);
     this.el.classList.toggle('choosing', moves.length + hits.length + picks.length > 0);
-  }
-
-  /** skip：起點往前移多少，避免蓋住出發棋子的字。 */
-  line(cells, cls, tip, skip = 0) {
-    const pts = cells.map(mid);
-    if (skip && pts.length > 1) {
-      const [[x, y], [u, v]] = pts;
-      const d = Math.hypot(u - x, v - y) || 1;
-      pts[0] = [x + ((u - x) / d) * skip, y + ((v - y) / d) * skip];
-    }
-    return s('polyline', { class: cls, points: pts.map((p) => p.map(Math.round).join()).join(' '), 'marker-end': tip ? `url(#${tip})` : null });
   }
 
   /** 幕僚建議箭頭：[[from, to, …], …]。原地動作沒有終點，改畫一個圈。 */
@@ -279,10 +384,7 @@ export class BoardView {
     this.arrows.replaceChildren();
     for (const p of paths) {
       if (p.length > 1) this.arrows.append(this.line(p, 'casing', null, 40), this.line(p, 'hint', 'tip-hint', 40));
-      else {
-        const [cx, cy] = mid(p[0]);
-        this.arrows.append(...['casing', 'hint'].map((cls) => s('circle', { class: cls, cx, cy, r: 50 })));
-      }
+      else this.arrows.append(this.ring(p[0], 'casing', 50), this.ring(p[0], 'hint', 50));
     }
   }
 
@@ -291,14 +393,14 @@ export class BoardView {
     this.trace.replaceChildren();
     this.shots.replaceChildren();
     for (const { path, side } of list) this.trace.append(this.line(path, `t${side}`));
-    put(this.last, list.map(({ path, side }) => h('i', { class: `hl last s${side}`, style: { '--x': X(path.at(-1)), '--y': Y(path.at(-1)) } })));
+    put(this.last, list.map(({ path, side }) => this.spot(`hl last s${side}`, path.at(-1))));
   }
 
   // ── 動畫 ──
   pause(ms) { return reduced() || document.hidden ? Promise.resolve() : wait(ms / this.speed); }
 
   burst(cell, text, tone = '') {
-    const el = h('div', { class: `burst ${tone}`, style: { '--x': X(cell), '--y': Y(cell), '--t': `${900 / this.speed}ms` } }, h('b', { text }));
+    const el = this.at(h('div', { class: `burst at ${tone}`, style: { '--t': `${900 / this.speed}ms` } }, h('b', { text })), cell);
     this.fxLayer.append(el);
     setTimeout(() => el.remove(), 1000 / this.speed + 60);
   }
@@ -324,8 +426,8 @@ export class BoardView {
         case 'fight': {
           const a = this.pcs[v.a];
           if (a && !reduced()) {
-            const dx = (X(v.cell) - X(v.from)) * this.c;
-            const dy = (Y(v.cell) - Y(v.from)) * this.c;
+            const dx = (this.x(v.cell) - this.x(v.from)) * this.c;
+            const dy = (this.y(v.cell) - this.y(v.from)) * this.c;
             const k = Math.min(0.55, (0.6 * this.c) / Math.max(1, Math.hypot(dx, dy)));
             a.firstChild?.animate([{ translate: '0 0' }, { translate: `${dx * k}px ${dy * k}px` }, { translate: '0 0' }], { duration: 300 / this.speed, easing: 'ease-out' });
           }
@@ -374,7 +476,7 @@ export class BoardView {
           await this.pause(300);
           break;
         case 'take':
-          this.sites[v.f].className = `site s${v.side} k-${FACILITIES[v.f].kind} pop`;
+          this.sites[v.f].className = `site at s${v.side} k-${FACILITIES[v.f].kind} pop`;
           await this.pause(160);
           break;
         default:
@@ -382,4 +484,15 @@ export class BoardView {
     }
     if (!this.gone) this.sync(V);
   }
+}
+
+/** 「紅藍對調」鍵。圖示就是現在的樣子：上面與下面各是哪一方的顏色，棋盤轉向時跟著變。 */
+export function flipButton(board, onclick) {
+  board.flipBtn = h('button', { type: 'button', class: 'btn small ghost dark flip', title: '紅藍對調', onclick },
+    s('svg', { viewBox: '0 0 24 24', width: 22, height: 22, 'aria-hidden': 'true' },
+      s('rect', { x: 2, y: 3, width: 12, height: 8, rx: 1.5 }), s('rect', { x: 2, y: 13, width: 12, height: 8, rx: 1.5 }),
+      s('path', { d: 'M19 4v16M16.500 6.500L19 4l2.500 2.500M16.500 17.500L19 20l2.500-2.500' })),
+    h('span', null, h('span', { class: 'flip-w', text: '紅藍' }), '對調'));
+  board.flipFace();
+  return board.flipBtn;
 }

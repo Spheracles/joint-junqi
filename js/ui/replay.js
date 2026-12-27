@@ -24,8 +24,7 @@ export class ReplayScreen extends PlayScreen {
         choice('播放速度', [['1', '1×'], ['2', '2×'], ['5', '5×']], '1', (v) => { this.speed = Number(v); this.board.speed = this.speed; })),
       h('label', { class: 'seek' }, this.range, this.where),
       choice('視角', [['all', '全知'], ['none', '雙方蓋牌'], ['0', '紅軍視角'], ['1', '藍軍視角']], String(this.eye), (v) => {
-        this.eye = v === '0' || v === '1' ? Number(v) : v;
-        this.refresh();
+        this.look(v);
       }));
   }
 

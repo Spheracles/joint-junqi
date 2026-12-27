@@ -4,6 +4,9 @@
 取自專案擁有者提供的《棋盤美術概念圖》，去除格線後貼到規則書指定的座標。
 
 用法：python3 -I paint_board.py <概念圖_01.png> <概念圖_02.png> <輸出資料夾>
+
+地形先照規則書的方向（A 在左、17 在上）計算，再轉九十度成為上下對陣的地圖：
+西岸在下、東岸在上。筆觸、陰影與設施插圖都在轉向之後才畫，所以維持正立。
 """
 import math
 import random
@@ -19,6 +22,11 @@ SS = 2  # 以兩倍尺寸作畫再縮小，筆觸邊緣才會平滑
 M = N * SS
 rng = np.random.default_rng(20261227)
 rnd = random.Random(20261227)
+
+
+def turn(x, y, size=N):
+    """規則書方向上的點，換算到上下對陣的地圖。"""
+    return y, size - x
 
 
 def fbm(size, base, octaves, gain=0.5):
@@ -48,7 +56,7 @@ def smooth(e0, e1, x):
 def cell_xy(name):
     c = ord(name[0]) - 65
     r = int(name[1:]) - 1
-    return (c + 0.5) * CELL, (16 - r + 0.5) * CELL
+    return turn((c + 0.5) * CELL, (16 - r + 0.5) * CELL)
 
 
 # ── 底色 ────────────────────────────────────────────────
@@ -83,6 +91,8 @@ water = ramp(depth, [
     (0.0, (122, 200, 196)), (0.13, (72, 167, 184)), (0.36, (38, 128, 164)), (0.68, (24, 98, 142)), (1.0, (20, 80, 124)),
 ])
 img = np.where(sea[..., None], water, land)
+rocky = n2
+img, dist, sea, n1, n2 = (np.rot90(a) for a in (img, dist, sea, n1, n2))
 baseColor = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8))
 src = np.asarray(baseColor)
 
@@ -129,12 +139,12 @@ for edge, sgn in ((westX, 1), (eastX, -1)):
         x = edge[y]
         for _ in range(3):
             r = rnd.uniform(1.2, 4.2) * SS
-            ox = rnd.gauss(1.5, 3.2) * sgn
-            fd.ellipse([(x + ox) * SS - r, y * SS - r * 0.8, (x + ox) * SS + r, y * SS + r * 0.8], fill=rnd.randint(150, 235))
+            u, v = turn(x + rnd.gauss(1.5, 3.2) * sgn, y)
+            fd.ellipse([u * SS - r, v * SS - r * 0.8, u * SS + r, v * SS + r * 0.8], fill=rnd.randint(150, 235))
         if math.sin(y / 23 + (1 if sgn > 0 else 4)) + rnd.uniform(-0.6, 0.6) > 0.1:
             r = rnd.uniform(0.8, 2.4) * SS
-            ox = (15 + 5 * math.sin(y / 31)) * sgn
-            fd.ellipse([(x + ox) * SS - r * 1.6, y * SS - r * 0.7, (x + ox) * SS + r * 1.6, y * SS + r * 0.7], fill=rnd.randint(60, 130))
+            u, v = turn(x + (15 + 5 * math.sin(y / 31)) * sgn, y)
+            fd.ellipse([u * SS - r * 1.6, v * SS - r * 0.7, u * SS + r * 1.6, v * SS + r * 0.7], fill=rnd.randint(60, 130))
 canvas.paste((240, 250, 246), (0, 0), foam.filter(ImageFilter.GaussianBlur(1.1)))
 d = ImageDraw.Draw(canvas)
 
@@ -143,7 +153,7 @@ FACILITY = {
     'C13': 'cityN', 'D9': 'cityM', 'C5': 'cityS', 'E9': 'depot', 'B11': 'camp', 'B7': 'camp', 'A17': 'air', 'A1': 'air',
 }
 FACILITY.update({chr(65 + 16 - (ord(k[0]) - 65)) + k[1:]: v for k, v in list(FACILITY.items())})
-busy = {(ord(k[0]) - 65, 17 - int(k[1:])) for k in FACILITY}
+busy = {turn(ord(k[0]) - 65, 17 - int(k[1:]), 16) for k in FACILITY}
 
 
 # ── 灌木與樹叢 ──────────────────────────────────────────
@@ -196,9 +206,9 @@ for y, x, r, tone in blobs:
 for _ in range(210):
     y = rnd.randrange(150, N - 150)
     west = rnd.random() < 0.5
-    if n2[y, 40 if west else N - 40] < 0.44:
+    if rocky[y, 40 if west else N - 40] < 0.44:
         continue
-    x = (westX[y] - rnd.uniform(-3, 9)) if west else (eastX[y] + rnd.uniform(-3, 9))
+    x, y = turn((westX[y] - rnd.uniform(-3, 9)) if west else (eastX[y] + rnd.uniform(-3, 9)), y)
     r = rnd.uniform(4, 11)
     pts = []
     k = rnd.randint(6, 8)
@@ -213,6 +223,7 @@ for _ in range(210):
     d.polygon(top, fill=shade(tone, 1.14))
 
 # ── 跨海鐵橋 ────────────────────────────────────────────
+canvas = canvas.transpose(Image.ROTATE_270)  # 鐵橋橫著畫比較單純，畫完再轉回來
 for row in (0, 16):
     cy = (row + 0.5) * CELL
     x0, x1 = 6 * CELL - 34, 11 * CELL + 34
@@ -240,6 +251,9 @@ for row in (0, 16):
             up = not up
         for v in (a, b):
             d.line([(x0 * SS, v * SS), (x1 * SS, v * SS)], fill=(188, 200, 204), width=5)
+
+canvas = canvas.transpose(Image.ROTATE_90)
+d = ImageDraw.Draw(canvas)
 
 # ── 鐵路 ────────────────────────────────────────────────
 GAUGE = 11
@@ -272,12 +286,12 @@ def rail(x0, y0, x1, y1, bed=True):
 
 
 a0, a1 = 0.5 * CELL, 16.5 * CELL
-for x in (a0, a1):
-    rail(x, a0, x, a1)
-for y in (a0, a1):
-    rail(a0, y, 6 * CELL - 34, y)
-    rail(11 * CELL + 34, y, a1, y)
-    rail(6 * CELL - 34, y, 11 * CELL + 34, y, bed=False)
+b0, b1 = 6 * CELL - 34, 11 * CELL + 34  # 鐵橋的兩端
+for k in (a0, a1):
+    rail(a0, k, a1, k)
+for k in (a0, a1):
+    for u0, u1, bed in ((a0, b0, True), (b1, a1, True), (b0, b1, False)):
+        rail(k, u0, k, u1, bed=bed)
 
 art = canvas.resize((N, N), Image.LANCZOS)
 
@@ -347,10 +361,9 @@ stamp(art2, (82, 342, 214, 434), 'B11', 132, dy=-3)
 stamp(art2, (810, 342, 942, 434), 'P11', 132, dy=-3)
 stamp(art2, (80, 706, 224, 806), 'B7', 134, dy=-3)
 stamp(art2, (798, 706, 942, 806), 'P7', 134, dy=-3)
-stamp(art2, (50, 47, 158, 125), 'A17', 116, edge=1, shape='rect')
-stamp(art2, (43, 841, 161, 923), 'A1', 116, edge=1, shape='rect')
-stamp(art2, (866, 47, 974, 125), 'Q17', 116, edge=1, shape='rect')
-stamp(art2, (862, 841, 978, 923), 'Q1', 116, edge=1, shape='rect')
+# 飛機都朝向棋盤中央，因此依畫面上的角落取圖：左上、左下、右上、右下
+for name, crop in zip(('Q17', 'A17', 'Q1', 'A1'), ((50, 47, 158, 125), (43, 841, 161, 923), (866, 47, 974, 125), (862, 841, 978, 923))):
+    stamp(art2, crop, name, 116, edge=1, shape='rect')
 
 
 def anchor(image, box, names, height):
@@ -386,7 +399,6 @@ art.paste((10, 40, 46), (0, 0), line)
 
 out = Path(sys.argv[3])
 out.mkdir(parents=True, exist_ok=True)
-art.save(out / 'board-2040.webp', quality=78, method=5)
-art.resize((1190, 1190), Image.LANCZOS).save(out / 'board-1190.webp', quality=80, method=5)
-art.save('/tmp/art/board.png')
-print([(p.name, p.stat().st_size // 1024) for p in out.glob('board*')])
+art.save(out / 'map-2040.webp', quality=78, method=5)
+art.resize((1190, 1190), Image.LANCZOS).save(out / 'map-1190.webp', quality=80, method=5)
+print([(p.name, p.stat().st_size // 1024) for p in out.glob('map-*')])

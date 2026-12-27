@@ -7,7 +7,8 @@ import { ai } from '../ai/client.js';
 import { LEVELS } from '../ai/host.js';
 import { VOICES } from '../data/voices.js';
 import { BIOS } from '../data/bios.js';
-import { BoardView } from './board-view.js';
+import { BoardView, flipButton } from './board-view.js';
+import { resetView, splitBar, turnView, wayOf } from './layout.js';
 import { OrderPad } from './orders.js';
 import { Odds, warm } from './odds.js';
 import { Adviser } from './adviser.js';
@@ -67,7 +68,7 @@ export class PlayScreen {
   // ── 版面 ──
   build() {
     const { m } = this;
-    this.board = new BoardView({ onTap: (c) => this.pad.tap(c), label: '棋盤。用方向鍵移動游標，Enter 選取。' });
+    this.board = new BoardView({ onTap: (c, small) => this.pad.tap(c, small), way: this.way, label: '棋盤。用方向鍵移動游標，Enter 選取。' });
     this.ctx = h('div', { class: 'ctx' });
     this.roundText = h('span', { class: 'round num' });
     this.arc = s('circle', { class: 'arc', cx: 32, cy: 32, r: 28, pathLength: 100 });
@@ -87,13 +88,19 @@ export class PlayScreen {
     const quit = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '離開對局', onclick: () => this.leave() }, icon('door'));
     const help = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '規則速查', onclick: () => this.help() }, icon('book'));
     this.flagBtn = this.side >= 0 && h('button', { type: 'button', class: 'iconbtn', 'aria-label': '認輸', onclick: () => this.resign() }, icon('flag'));
-    this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }), this.board.toggleButton(), help, this.soundBtn,
-      this.flagBtn);
-    this.el = h('div', { class: `play k-${this.kind}` },
-      h('div', { class: 'play-l' }, this.bar, h('div', { class: 'play-board' }, this.board.el)),
+    this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }),
+      flipButton(this.board, () => { turnView(); this.board.orient(this.way); }), this.board.toggleButton(), help, this.soundBtn, this.flagBtn);
+    this.el = h('div', { class: `play k-${this.kind}` });
+    const split = splitBar(this.el, this.board);
+    put(this.el,
+      h('div', { class: 'play-l' }, this.bar, h('div', { class: 'play-board' }, this.board.el), split),
       h('aside', { class: 'play-side' }, this.people, this.exhibit ? this.controls() : null, this.turnCard, this.ctx, this.tabBar, this.tabBody));
     put(this.root, this.el);
+    split.start();
   }
+
+  /** 棋盤方向：自己在下；旁觀時跟著視角，沒有指定就由紅軍在下。玩家隨時可以對調。 */
+  get way() { return wayOf(this.side >= 0 ? this.side : this.eye); }
 
   seatCard(seat, k) {
     const show = seat.persona && (this.exhibit || k !== this.side);
@@ -116,9 +123,15 @@ export class PlayScreen {
         button('走一步', () => { this.paused = true; this.once = true; this.paintPlay(); }, 'small', 'step'),
         choice('播放速度', [['1', '1×'], ['2', '2×'], ['5', '5×']], '1', (v) => { this.speed = Number(v); this.board.speed = this.speed; })),
       choice('視角', [['all', '全知'], ['none', '雙方蓋牌'], ['0', '紅軍視角'], ['1', '藍軍視角']], String(this.eye), (v) => {
-        this.eye = v === '0' || v === '1' ? Number(v) : v;
-        this.refresh();
+        this.look(v);
       }));
+  }
+
+  /** 旁觀時換視角；選了某一軍，就由那一軍在下。 */
+  look(v) {
+    this.eye = v === '0' || v === '1' ? Number(v) : v;
+    resetView();
+    this.refresh();
   }
 
   toggle() {
@@ -165,6 +178,7 @@ export class PlayScreen {
 
   refresh() {
     this.vv = this.m.view(this.hot ? (this.veil ? 'none' : this.side) : this.eye);
+    this.board.orient(this.way); // 同機對戰換手、旁觀換視角時，下方的陣營也跟著換
     if (!this.busy) this.board.sync(this.vv);
     this.board.showTrace(this.trail);
     this.paintTurn();
@@ -235,6 +249,7 @@ export class PlayScreen {
   /** 同機對戰：交接裝置時先遮住棋盤。 */
   curtain() {
     this.veil = true;
+    resetView();
     this.trailSide = null;
     this.refresh();
     const k = this.side;
@@ -545,6 +560,7 @@ export class PlayScreen {
 
   destroy() {
     this.dead = true;
+    resetView();
     clearInterval(this.timer);
     this.board.destroy();
     this.adviser?.destroy();

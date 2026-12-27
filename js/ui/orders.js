@@ -31,10 +31,16 @@ export class OrderPad {
     if (!quiet) this.draw();
   }
 
-  tap(cell) {
+  /** small：棋盤縮得很小時的第一下，按不準，因此只選棋子或查看，不會下令。 */
+  tap(cell, small = false) {
     const { V } = this;
     const id = V.at[cell];
     const live = this.sc.commanding();
+    if (small) {
+      const own = id >= 0 && sideOf(id) === this.sc.side && live;
+      if (this.sel < 0 || (own && id !== this.sel)) this.pick(cell);
+      return;
+    }
     if (this.pend && this.pend.cell === cell) {
       this.commit(this.pend.options[0].a);
       return;

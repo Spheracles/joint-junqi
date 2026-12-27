@@ -7,8 +7,16 @@
 .play-board { position: relative; flex: 1; min-height: 0; padding: 0 12px 12px; }
 .play-side { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 14px 16px 24px; overflow: auto; background: var(--mist); overscroll-behavior: contain; }
 .play-side > * { flex: none; }
+/* 棋盤與指揮欄之間的分隔桿，只有上下排列的版面才有 */
+.split { display: none; }
 .btn.dark { color: #fff; }
 .btn.ghost.dark:hover:not(:disabled) { background: #ffffff1f; }
+@media (hover: none) { .btn.ghost.dark:hover:not(:disabled, :active) { background: transparent; } }
+.flip { gap: 7px; white-space: nowrap; }
+.flip path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.flip rect { transition: fill .3s; }
+.flip[data-low='red'] rect:nth-of-type(1), .flip[data-low='blue'] rect:nth-of-type(2) { fill: #4a8fe8; }
+.flip[data-low='red'] rect:nth-of-type(2), .flip[data-low='blue'] rect:nth-of-type(1) { fill: #ec5742; }
 
 /* 人物 */
 .seats { display: grid; gap: 10px; }
@@ -51,7 +59,7 @@
 .chip.warn { background: var(--flag); border-color: var(--flag); color: #fff; opacity: 1; text-decoration: none; }
 .pips { grid-column: 1 / -1; font-size: 13px; line-height: 1.4; opacity: .85; }
 .pips:empty { display: none; }
-.zoom1 { display: none; }
+.zoom1:not(.on) { display: none; }
 .turn.mine .pips .red { color: #ffd0c6; font-weight: 700; }
 
 /* 選取資訊 */
@@ -176,8 +184,14 @@
 @media (max-width: 860px) {
   .play { display: block; height: auto; min-height: 100dvh; background: var(--mist); }
   .play-l { position: sticky; top: 0; z-index: 10; background: var(--deep); }
-  .play-h { min-height: 46px; padding: 0 4px; }
-  .play-board { flex: none; height: min(100vw, 54dvh); padding: 0 2px 2px; }
+  .play-h { min-height: 46px; padding: 0 4px; gap: 0; }
+  .play-h .round { white-space: nowrap; }
+  .flip { gap: 4px; padding: 6px; font-size: 14px; }
+  .play-board { flex: none; height: var(--board, min(100vw, 56svh)); padding: 0 2px; }
+  .split { position: relative; display: grid; place-items: center; height: 20px; touch-action: none; cursor: row-resize; }
+  .split::before { content: ''; position: absolute; inset: -9px 0; }
+  .split i { width: 46px; height: 5px; border-radius: 3px; background: #ffffff70; }
+  .split:hover i, .split:active i { background: #fff; }
   .play-side { padding: 10px 14px 28px; overflow: visible; gap: 10px; }
   .play-side > .turn { order: -3; position: static; padding: 9px 12px; }
   .play-side > .ctx { order: -2; }
@@ -186,13 +200,23 @@
   .k-deploy .play-side > * { order: 0; }
   .bv-port { border-radius: 6px; }
   .bv-tools { display: none; }
-  .zoom1 { display: inline-grid; }
+  .zoom1.iconbtn { display: inline-grid; }
   .k-adviser .ctx.idle { display: none; }
 }
+@media (max-width: 420px) {
+  .play-h .round { padding: 0 4px; font-size: 18px; }
+  .play-h .iconbtn { width: 40px; }
+}
+@media (max-width: 399px) {
+  .play-h .iconbtn { width: 38px; }
+  .k-deploy .round { overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 379px) { .flip-w { display: none; } }
 /* 橫放的手機：棋盤在左、資訊在右 */
 @media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
   .play { display: grid; grid-template-columns: minmax(0, 1fr) 330px; height: 100dvh; min-height: 0; background: var(--deep); }
   .play-l { position: static; }
-  .play-board { flex: 1; height: auto; }
+  .play-board { flex: 1; height: auto; padding-bottom: 2px; }
+  .split { display: none; }
   .play-side { overflow: auto; background: var(--mist); }
 }

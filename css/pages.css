@@ -210,11 +210,11 @@ h1 span { margin-left: .35em; font: 500 .42em/1 var(--body); color: var(--soft);
   .page, .page-h { padding-top: 24px; }
   .quickgo { position: sticky; bottom: calc(60px + env(safe-area-inset-bottom)); z-index: 15; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-inline: -16px; padding: 8px 16px; background: var(--paper); border-top: 1px solid var(--line); font-weight: 700; line-height: 1.35; }
   .brief .btn.big { display: none; }
-  .hero-in { display: block; min-height: 0; padding-bottom: 300px; }
+  .hero-in { display: block; min-height: 0; padding-bottom: 330px; }
   .hero-t { padding: 34px 0 0; }
   .hero-t h1 { font-size: clamp(72px, 28vw, 150px); }
   .hero-t p { font-size: 17px; }
-  .hero-b { top: auto; bottom: -250px; left: 50%; width: 640px; height: 640px; margin-left: -300px; transform: perspective(1100px) rotateX(50deg) rotateZ(-16deg); }
+  .hero-b { top: auto; bottom: -120px; left: 50%; width: 540px; height: 540px; margin-left: -262px; transform: perspective(1100px) rotateX(50deg) rotateZ(-14deg); }
 }
 @media (max-width: 620px) {
   .steps, .origins, .mode2, .opts, .pair { grid-template-columns: minmax(0, 1fr); }

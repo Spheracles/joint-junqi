@@ -35,6 +35,7 @@
 
 /* 棋子：陸軍方牌、海軍船底、空軍拱頂，剪影就能分軍種 */
 .pc { display: grid; place-items: center; transition: transform var(--move) cubic-bezier(.3, .7, .3, 1), opacity .2s, scale .2s; }
+.still .pc { transition: none; }
 .pc.moving { z-index: 5; }
 .pc.dead { opacity: 0; scale: .5; }
 .pc-b {
@@ -95,4 +96,5 @@
 @keyframes ring { from { scale: .3; opacity: 1; } to { scale: 1.5; opacity: 0; } }
 @keyframes rise { 0% { translate: 0 20%; opacity: 0; } 18%, 74% { translate: 0 -70%; opacity: 1; } to { translate: 0 -110%; opacity: 0; } }
 
+.tight .bv-tools { display: none; }
 .bv-tools { position: absolute; right: 8px; top: 8px; z-index: 8; display: grid; border-radius: 10px; background: #083842d9; color: #fff; }
