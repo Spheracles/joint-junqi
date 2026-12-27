@@ -50,7 +50,6 @@ export function dropTab(name) {
 
 export const settings = {
   sound: true,
-  split: null, // 手機直向時棋盤佔視窗高度的比例；null 為預設
   ...load('settings', {}),
 };
 export const setSetting = (k, v) => {

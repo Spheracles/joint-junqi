@@ -1,8 +1,9 @@
 // 11 位人物在陸軍棋裡的棋風、五個心智模型在棋盤上的意思，以及只適用於陸軍棋的台詞。
-// 心智模型的名稱與要旨和陸海空全域相同，寫在 ../bios.js；沒有列在這裡的台詞也沿用 ../voices.js。
+// blast 是棋風圖裡「爆破」那一項（1 到 5）。心智模型的名稱與要旨和陸海空全域相同，寫在 ../bios.js；沒有列在這裡的台詞也沿用 ../voices.js。
 
 export const ARMY_MINDS = {
   sunwu: {
+    blast: 2,
     play: '先用小棋摸清對面，沒有把握的攻擊寧可不下。缺點是有時等得太久。',
     models: [
       '敵棋身分不明時先用小棋試探，不拿大棋去撞。',
@@ -14,6 +15,7 @@ export const ARMY_MINDS = {
     lines: { quiet: ['無可勝之機，則不妄動。', '此子暫守其形即可。'] },
   },
   zhuge: {
+    blast: 2,
     play: '大本營永遠有人看守，喜歡棋子互相接應。步調偏慢，容易錯過短暫的機會。',
     models: [
       '先占住行營與鐵路要道，站穩了再往前。',
@@ -34,6 +36,7 @@ export const ARMY_MINDS = {
     },
   },
   rommel: {
+    blast: 2,
     play: '沿鐵路快速推進，看到側翼有空隙就鑽。弱點是推得太快，後方容易空虛。',
     models: [
       '優先走鐵路大步推進，搶在對手反應之前到位。',
@@ -52,6 +55,7 @@ export const ARMY_MINDS = {
     },
   },
   napoleon: {
+    blast: 4,
     play: '搶占中路，用炸彈與師長開路，再讓其他棋子跟上。對後方的顧慮較少。',
     models: [
       '搶占中央的通道與行營，攻擊落單的棋子。',
@@ -69,6 +73,7 @@ export const ARMY_MINDS = {
     },
   },
   jeanne: {
+    blast: 1,
     play: '直奔對方大本營，士氣一旺就連續強攻。最大的風險是退路不足。',
     models: [
       '朝主攻的一側直線前進，排長、連長也能打頭陣。',
@@ -83,6 +88,7 @@ export const ARMY_MINDS = {
     },
   },
   shidakai: {
+    blast: 2,
     play: '擅長沿鐵路長距離轉移，不在一處死拚。大本營一旦受威脅，會先回頭處理。',
     models: [
       '大本營附近受威脅時，先回頭處理。',
@@ -103,6 +109,7 @@ export const ARMY_MINDS = {
     },
   },
   chinggis: {
+    blast: 5,
     play: '先派小棋出去探路，看清楚才從側面動手，也很看重工兵與炸彈。對情報錯誤特別敏感。',
     models: [
       '立過戰功的棋子會被優先派出去。',
@@ -120,6 +127,7 @@ export const ARMY_MINDS = {
     },
   },
   takenaka: {
+    blast: 4,
     play: '精打細算，喜歡用小棋或炸彈換大棋。防守細緻，但有時過度保留餘地。',
     models: [
       '用低階的棋子或炸彈，去換高階的目標。',
@@ -131,6 +139,7 @@ export const ARMY_MINDS = {
     lines: {},
   },
   sennacherib: {
+    blast: 4,
     play: '優先搶鐵路與行營，把師長、旅長推到前線壓迫對手。工兵特別活躍，但轉身較慢。',
     models: [
       '搶占行營與鐵路要道，重用工兵。',
@@ -149,6 +158,7 @@ export const ARMY_MINDS = {
     },
   },
   constantine: {
+    blast: 2,
     play: '重視行營與中央樞紐，等友軍到位才出手。領先後會收緊陣形，一路壓到終局。',
     models: [
       '派低階棋子沿左右兩側推進。',
@@ -160,6 +170,7 @@ export const ARMY_MINDS = {
     lines: { model: { 2: ['諸軍議定，同向而行。', '各部在此達成一致，方可動手。', '共同的方向，比各自的勇氣更可靠。'] } },
   },
   kimyusin: {
+    blast: 4,
     play: '從左右兩側的鐵路切入，穩步推進。落後時會主動求一場勝利來扭轉士氣。',
     models: [
       '沿左右兩側的鐵路切入敵陣。',

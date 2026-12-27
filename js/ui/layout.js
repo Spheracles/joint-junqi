@@ -15,11 +15,14 @@ const RANGE = [0.3, 0.8];
 
 /**
  * 棋盤與指揮欄之間的分隔桿，只在上下排列的版面出現（見 match.css）。
- * 拖曳調整兩邊的高度；點一下在預設大小與大棋盤之間切換。
+ * 拖曳調整兩邊的高度；點一下在預設大小與大棋盤之間切換。兩種模式的棋盤形狀不同，各自記住調整過的大小。
  * @param {HTMLElement} el 整個對戰畫面
  * @param {BoardView} board
  */
 export function splitBar(el, board) {
+  const { B } = board;
+  const key = B.game.key === 'theater' ? 'split' : `split-${B.game.key}`;
+  el.style.setProperty('--fit', `min(${(100 * B.h / B.w).toFixed(1)}vw, ${B.share}svh)`); // 預設高度：棋盤剛好佔滿寬度，但要留位置給指揮欄
   const bar = h('div', { class: 'split', role: 'separator', tabindex: 0, 'aria-orientation': 'horizontal', 'aria-label': '調整棋盤大小', 'aria-valuemin': RANGE[0] * 100, 'aria-valuemax': RANGE[1] * 100 }, h('i'));
   // 以網址列展開時的視窗高度（svh）為準，捲動時棋盤才不會跟著網址列伸縮
   const height = () => document.documentElement.clientHeight;
@@ -36,9 +39,9 @@ export function splitBar(el, board) {
   };
   const keep = (v) => {
     set(v);
-    setSetting('split', v && share());
+    setSetting(key, v && share());
   };
-  const flip = () => keep(settings.split ? null : LARGE);
+  const flip = () => keep(settings[key] ? null : LARGE);
   let from = null;
   bar.addEventListener('pointerdown', (e) => {
     bar.setPointerCapture(e.pointerId);
@@ -66,6 +69,6 @@ export function splitBar(el, board) {
     else return;
     e.preventDefault();
   });
-  bar.start = () => set(settings.split);
+  bar.start = () => set(settings[key]);
   return bar;
 }

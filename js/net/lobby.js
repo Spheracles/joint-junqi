@@ -2,8 +2,9 @@
 // 等待對手、佈陣、行動紀錄或觀戰，以桌號區分。沒有任何地方會保存這些資料；關閉頁面，狀態就會消失。
 // 在 Claude 裡由平台負責傳遞；公開網站版則改走公共中繼站（relay.js）。
 import { newId } from '../ui/match.js';
+import { cleanCfg } from '../ui/setup.js';
+import { VERSION } from './version.js';
 
-const VERSION = 1;
 export const inClaude = () => !!window.claude?.use;
 /** 桌號就是進入房間的鑰匙，因此用安全的亂數產生。 */
 export const tableId = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), (x) => (x % 36).toString(36)).join('');
@@ -14,20 +15,18 @@ export const isId = (x) => typeof x === 'string' && /^[a-z0-9]{4,12}$/.test(x);
 export const cleanName = (x) => str(x, 12) || '玩家';
 export const cleanInfo = (x) => {
   if (!x || typeof x !== 'object' || !isId(x.id)) return null;
-  const { cfg, names, toks } = x;
+  const { names, toks } = x;
   if (!Array.isArray(names) || !Array.isArray(toks) || toks.length !== 2 || toks.some((t) => typeof t !== 'string' || !/^[a-z0-9]{6,16}$/.test(t))) return null;
-  const n = (v, lo, hi, d) => (Number.isInteger(v) && v >= lo && v <= hi ? v : d);
   return {
     id: x.id, toks: [...toks], names: [cleanName(names[0]), cleanName(names[1])],
-    cfg: { mode: cfg?.mode === 'single' ? 'single' : 'joint', rounds: n(cfg?.rounds, 20, 150, 150), quiet: n(cfg?.quiet, 10, 40, 40) },
+    cfg: cleanCfg(x.cfg),
     ...(x.priv && { priv: 1 }),
   };
 };
 
 /** 房主公布的開局條件。 */
 export const describe = (d) => ({
-  id: d.id, name: cleanName(d.nick), turn: d.turn === 'single' ? 'single' : 'joint', length: d.length === 'fast' ? 'fast' : 'full',
-  side: [0, 1].includes(d.side) ? d.side : 'any',
+  id: d.id, name: cleanName(d.nick), cfg: cleanCfg(d.cfg), side: [0, 1].includes(d.side) ? d.side : 'any',
 });
 
 class Lobby {
@@ -133,7 +132,7 @@ class Lobby {
       if (!info || info.priv) continue;
       const ply = Number.isInteger(d.ply) && d.ply >= 0 ? d.ply : 0;
       const old = seen.get(info.id);
-      if (!old || old.ply < ply) seen.set(info.id, { id: info.id, names: info.names, ply, turn: info.cfg.mode });
+      if (!old || old.ply < ply) seen.set(info.id, { id: info.id, names: info.names, ply, cfg: info.cfg });
     }
     return [...seen.values()].slice(0, 40);
   }

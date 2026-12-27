@@ -1,9 +1,7 @@
 // 玩家下令的流程：選棋、看提示、選目的地或目標、確認攻擊。
-import { FAC_AT, nameOf } from '../core/board.js';
-import { BRANCH, IS_INF, RANK, T, TYPES, nameOfType } from '../core/pieces.js';
-import { actionsOf, canOrder, flightPath, orderPath, sideOf } from '../core/rules.js';
+// 兩種玩法共用同一套流程；海空軍與特殊能力的部分，只有陸海空全域的棋子才會用到。
 import { button, h, put } from './dom.js';
-import { oddsBar, percent, pieceCard, siteCard, suspectCard } from './cards.js';
+import { oddsBar, percent, suspectCard } from './cards.js';
 import * as sound from './sound.js';
 
 // 同一目標有多種打法時的優先順序
@@ -14,6 +12,7 @@ export class OrderPad {
   /** @param {PlayScreen} screen 提供 match、board、ctx、odds 與 command() */
   constructor(screen) {
     this.sc = screen;
+    this.G = screen.m.game;
     this.sel = -1;
     this.stop = -1; // 飛機選定的停留點
     this.pend = null; // 待確認的攻擊：{cell, options}
@@ -34,6 +33,7 @@ export class OrderPad {
   /** small：棋盤縮得很小時的第一下，按不準，因此只選棋子或查看，不會下令。 */
   tap(cell, small = false) {
     const { V } = this;
+    const { orderPath, sideOf } = this.G;
     const id = V.at[cell];
     const live = this.sc.commanding();
     if (small) {
@@ -86,11 +86,12 @@ export class OrderPad {
     this.pick(cell);
   }
 
-  isFlyer() { return BRANCH[this.V.T[this.sel]] === 2; }
+  isFlyer() { return this.G.BRANCH[this.V.T[this.sel]] === 2; }
 
   /** 選取或查看某一格。 */
   pick(cell) {
     const { V } = this;
+    const { actionsOf, sideOf } = this.G;
     const id = V.at[cell];
     this.stop = -1;
     this.pend = null;
@@ -123,7 +124,7 @@ export class OrderPad {
     if (flights.length) {
       const cost = (x) => {
         const o = this.sc.odds.attack(V, this.sc.intel(), { ...x, tg2: undefined });
-        return o.shot * 100 + flightPath(V, from, x.to).length;
+        return o.shot * 100 + this.G.flightPath(V, from, x.to).length;
       };
       const stops = [...new Set(flights.map((x) => x.to))].map((to) => flights.find((x) => x.to === to));
       const best = stops.map((x) => [cost(x), x.to]).sort((a, b) => a[0] - b[0])[0][1];
@@ -136,6 +137,7 @@ export class OrderPad {
 
   labelOf(a) {
     const { V } = this;
+    const { T, nameOf } = this.G;
     if (a.k === 'fly') {
       if (V.T[a.p] === T.REC) return `飛往 ${nameOf(a.to)} 偵察`;
       const go = a.to === V.C[a.p] ? '原地攻擊' : `飛往 ${nameOf(a.to)} 攻擊`;
@@ -169,40 +171,52 @@ export class OrderPad {
     } else {
       const moves = this.acts.filter((x) => (x.k === 'mv' && V.at[x.to] < 0) || (x.k === 'fly' && x.tg < 0)).map((x) => x.to);
       const hits = this.acts.filter((x) => (x.k === 'mv' && V.at[x.to] >= 0) || (x.tg >= 0 && x.k !== 'drop')).map((x) => (x.k === 'mv' ? x.to : x.tg));
-      board.hint({ sel: from, moves: [...new Set(moves)], hits: this.pend ? [this.pend.cell] : [...new Set(hits)], air: flyer || V.T[sel] === T.MSL });
+      board.hint({ sel: from, moves: [...new Set(moves)], hits: this.pend ? [this.pend.cell] : [...new Set(hits)], air: flyer || V.T[sel] === this.G.T.MSL });
     }
     const line = this.pend ? this.pathOf(this.pend.options[0].a) : null;
     board.suggest(line ? [line] : []);
     this.info();
   }
 
-  pathOf(a) { return orderPath(this.V, a); }
+  pathOf(a) { return this.G.orderPath(this.V, a); }
 
   info() {
-    const { V, sel } = this;
-    const box = this.sc.ctx;
-    box.classList.toggle('idle', !this.pend && sel < 0 && !(this.look >= 0 && (V.at[this.look] >= 0 || FAC_AT[this.look] >= 0)));
+    const { V, sel, sc } = this;
+    const y = scrollY; // 卡片換位置時瀏覽器會自動調整捲動位置，因此先記下來
+    const card = this.pend ? this.attackCard() : sel >= 0 ? [sc.skin.pieceCard(V, sel, true), this.abilities()] : this.lookCard();
+    sc.ctx.classList.toggle('idle', !card);
+    sc.ctx.classList.toggle('ask', !!this.pend);
+    put(sc.ctx, card || sc.idleCard());
+    this.bring(y);
+  }
+
+  /** 等待確認的攻擊若在畫面外（例如玩家正往下讀幕僚的建議），先捲到看得見的地方，決定之後再捲回去。 */
+  bring(y) {
     if (this.pend) {
-      put(box, this.attackCard());
-      return;
+      this.sc.ctx.scrollIntoView({ block: 'nearest' });
+      if (scrollY !== y) this.back ??= y;
+    } else if (this.back !== undefined) {
+      scrollTo(0, this.back);
+      this.back = undefined;
     }
-    if (sel >= 0) {
-      put(box, pieceCard(V, sel, true), this.abilities());
-      return;
-    }
+  }
+
+  /** 查看某一格：棋子、推測的身分，或空著的設施。沒有東西可看時回傳 null。 */
+  lookCard() {
+    const { V, sc } = this;
+    const { TYPES, sideOf } = this.G;
     const cell = this.look ?? -1;
-    const id = cell >= 0 ? V.at[cell] : -1;
-    if (id >= 0) {
-      if (V.T[id] >= TYPES) {
-        const it = this.sc.intel(sideOf(id));
-        put(box, it ? suspectCard(V, id, this.sc.odds.guess(it, id), it.moves[id - it.base]) : null);
-      } else put(box, pieceCard(V, id, sideOf(id) === this.sc.side));
-    } else if (cell >= 0 && FAC_AT[cell] >= 0) put(box, siteCard(V, cell));
-    else put(box, this.sc.idleCard());
+    if (cell < 0) return null;
+    const id = V.at[cell];
+    if (id < 0) return sc.skin.siteCard(V, cell);
+    if (V.T[id] < TYPES) return sc.skin.pieceCard(V, id, sideOf(id) === sc.side);
+    const it = sc.intel(sideOf(id));
+    return it && suspectCard(this.G, V, id, sc.odds.guess(it, id), it.moves[id - it.base]);
   }
 
   attackCard() {
     const { V, pend } = this;
+    const { T, TYPES, nameOf, nameOfType } = this.G;
     const { a } = pend.options[0];
     const target = V.at[pend.cell];
     const me = nameOfType(V.T[a.p]);
@@ -217,7 +231,7 @@ export class OrderPad {
       h('h3', { text: recon ? `偵察 ${nameOf(pend.cell)}` : `${me}對 ${nameOf(pend.cell)} 的${nameOfType(V.T[target])}` }),
       o && oddsBar(o),
       o?.shot > 0.02 && h('p', { class: 'small red', text: `飛行途中有 ${percent(o.shot)} 的機率被擊落。` }),
-      g && h('p', { class: 'small', text: `可能是${g.list.map(([t, p]) => `${nameOfType(t)} ${percent(p)}`).join('、')}${g.total > g.list.length ? ` 等 ${g.total} 種` : ''}` }),
+      g && h('p', { class: 'small guess', text: `可能是${g.list.map(([t, p]) => `${nameOfType(t)} ${percent(p)}`).join('、')}${g.total > g.list.length ? ` 等 ${g.total} 種` : ''}` }),
       h('div', { class: 'row tight' },
         main.map((x) => button(x.label, () => this.commit(x.a), 'red')),
         rest.map((x) => button(x.label, () => this.commit(x.a), 'small')),
@@ -227,12 +241,10 @@ export class OrderPad {
   /** 選取的棋子有主動能力時，附上按鈕。 */
   abilities() {
     const { V, sel, acts } = this;
+    const { IS_INF, RANK, T, canOrder, nameOf, nameOfType } = this.G;
     const t = V.T[sel];
     const out = [];
-    if (!canOrder(V, sel) && !canOrder(V, sel, true)) {
-      const why = V.cap < 99 ? '通聯癱瘓中，本回合只有一道命令。' : `本回合的${['陸軍', '海軍', '空軍'][BRANCH[t]]}命令已經用完。`;
-      return h('p', { class: 'note small', text: why });
-    }
+    if (!canOrder(V, sel) && !canOrder(V, sel, true)) return h('p', { class: 'note small', text: this.sc.skin.spent(V, t) });
     if (acts.some((x) => x.k === 'mark')) out.push(button('佈下污染標記', () => this.commit({ k: 'mark', p: sel }), 'small'));
     if (acts.some((x) => x.k === 'purge')) {
       out.push(button('全面洗消（犧牲）', () => {

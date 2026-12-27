@@ -1,22 +1,26 @@
 // 人機對戰：親自對弈，或帶一位幕僚出戰。
-import { BIOS } from '../data/bios.js';
+import { bioOf } from '../data/words.js';
 import { button, h, put } from './dom.js';
+import { mode, modeSwitch, onMode } from './mode.js';
 import { ORDER, openPerson, picker, traits } from './people.js';
-import { LENGTHS, LEVEL_TEXT, SIDES, TURNS, option, remember, remembered } from './setup.js';
+import { LEVEL_TEXT, RULE_DEFAULTS, RULE_VALID, SIDES, cfgText, option, remember, remembered, ruleOptions } from './setup.js';
 import { drop, load } from './store.js';
 
-const MODES = {
+const STYLES = {
   duel: ['親自對弈', '你獨自判斷局勢，與一位 AI 人物正面交手。'],
   adviser: ['帶幕僚出戰', '挑一位 AI 當你的幕僚。每回合它會依自己的心智模型判斷棋局，建議你該怎麼下，要不要採納由你決定。'],
 };
 const valid = {
-  mode: (v) => v in MODES, persona: (v) => ORDER.includes(v), adviser: (v) => ORDER.includes(v), side: (v) => v in SIDES, turn: (v) => v in TURNS, length: (v) => v in LENGTHS, level: (v) => v in LEVEL_TEXT,
+  mode: (v) => v in STYLES, persona: (v) => ORDER.includes(v), adviser: (v) => ORDER.includes(v), side: (v) => v in SIDES, level: (v) => v in LEVEL_TEXT, ...RULE_VALID,
 };
 
-const FIRST = { mode: 'duel', persona: 'sunwu', adviser: 'zhuge', side: '0', turn: 'joint', length: 'full', level: 'max' };
+const FIRST = { mode: 'duel', persona: 'sunwu', adviser: 'zhuge', side: '0', level: 'max', ...RULE_DEFAULTS };
 const lastSetup = () => remembered('pve', FIRST, valid);
 /** 「立即開局」的設定：沿用上次的選擇；第一次來的人先帶一位幕僚，比較容易上手。 */
 export const quickSetup = () => (load('pve', null) ? lastSetup() : { ...FIRST, mode: 'adviser' });
+
+/** 還沒下完的那一局，寫成一句話。 */
+export const leftover = (rec) => [h('strong', { text: `有一局${cfgText(rec.cfg).split('，')[0]}還沒下完　` }), `${rec.seats.map((x) => x.name).join(' 對 ')}，第 ${(rec.ply >> 1) + 1} 回合。`];
 
 /**
  * @param {HTMLElement} root
@@ -26,9 +30,9 @@ export function pvePage(root, app) {
   const o = lastSetup();
   const keep = () => remember('pve', o); // 選過或開過局才記住，只是逛過這一頁不算
   const choose = (k, v) => { o[k] = v; keep(); paint(); };
-  const start = () => { keep(); app.playPve({ ...o }); };
-  const cards = h('div', { class: 'mode2', role: 'radiogroup', 'aria-label': '對戰模式' });
-  const modeBtn = Object.entries(MODES).map(([k, [name, note]]) => h('button', {
+  const start = () => { keep(); app.playPve({ ...o, game: mode() }); };
+  const cards = h('div', { class: 'mode2', role: 'radiogroup', 'aria-label': '對戰方式' });
+  const modeBtn = Object.entries(STYLES).map(([k, [name, note]]) => h('button', {
     type: 'button', role: 'radio', class: 'modecard', data: { k }, onclick: () => choose('mode', k),
   }, h('strong', { text: name }), h('span', { text: note })));
   modeBtn.forEach((b) => cards.append(b));
@@ -39,37 +43,38 @@ export function pvePage(root, app) {
   const quick = h('span');
   const resume = h('div');
 
+  const bio = (id) => bioOf(mode(), id);
   const who = (id, role) => h('div', null,
     h('div', { class: 'brief-p' }, h('img', { src: `img/people/${id}.webp`, alt: '', width: 96, height: 96 }),
-      h('div', null, h('p', { class: 'small muted', text: role }), h('h3', { text: BIOS[id].name }), h('p', { class: 'small', text: BIOS[id].lead }))),
-    h('p', { class: 'small', style: { 'margin-top': '10px' }, text: BIOS[id].play }));
+      h('div', null, h('p', { class: 'small muted', text: role }), h('h3', { text: bio(id).name }), h('p', { class: 'small', text: bio(id).lead }))),
+    h('p', { class: 'small', style: { 'margin-top': '10px' }, text: bio(id).play }));
 
   function paint() {
     modeBtn.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === o.mode)));
     staffBox.hidden = o.mode !== 'adviser';
     foe.setValue(o.persona);
     staff.setValue(o.adviser);
-    quick.textContent = o.mode === 'adviser' ? `${BIOS[o.adviser].name}輔佐，對上${BIOS[o.persona].name}` : `對手：${BIOS[o.persona].name}`;
+    quick.textContent = o.mode === 'adviser' ? `${bio(o.adviser).name}輔佐，對上${bio(o.persona).name}` : `對手：${bio(o.persona).name}`;
     const focus = o.mode === 'adviser' ? o.adviser : o.persona;
     put(brief,
       o.mode === 'adviser' && who(o.adviser, '你的幕僚'),
       who(o.persona, '你的對手'),
-      traits(focus),
-      button(`閱讀${BIOS[focus].name}的介紹`, () => openPerson(focus, app.go), 'ghost small'),
+      traits(focus, mode()),
+      button(`閱讀${bio(focus).name}的介紹`, () => openPerson(focus, app.go), 'ghost small'),
       button('前往佈陣', start, 'main big'),
-      h('p', { class: 'small muted', text: '每回合 60 秒。時間到仍未下任何命令記違規一次，兩次即失格。' }));
+      h('p', { class: 'small muted', text: '每回合 60 秒。時間到還沒走棋就記違規一次，兩次即失格。' }));
   }
 
   function paintResume() {
     const cur = load('current', null);
     const ok = cur?.rec?.log && cur.rec.kind !== 'hotseat' && !app.busy();
     put(resume, ok && h('div', { class: 'resume' },
-      h('p', null, h('strong', { text: '有一局還沒下完　' }), `${cur.rec.seats.map((x) => x.name).join(' 對 ')}，第 ${(cur.rec.ply >> 1) + 1} 回合。`),
+      h('p', null, leftover(cur.rec)),
       button('繼續對局', () => app.resume(), 'main'), button('放棄這一局', () => { drop('current'); paintResume(); }, 'ghost')));
   }
 
   put(root,
-    h('div', { class: 'wrap page-h' }, h('h1', null, '人機對戰', h('span', { lang: 'en', text: 'PvE' }))),
+    h('div', { class: 'wrap page-h' }, h('h1', null, '人機對戰', h('span', { lang: 'en', text: 'PvE' })), modeSwitch()),
     h('div', { class: 'wrap setup' },
       h('div', { class: 'setup-l' }, resume, cards,
         h('section', null, h('h2', { text: '選擇對手' }), foe), staffBox,
@@ -77,11 +82,11 @@ export function pvePage(root, app) {
           h('div', { class: 'opts' },
             option('你的陣營', SIDES, o.side, (v) => choose('side', v)),
             option('對手棋力', LEVEL_TEXT, o.level, (v) => choose('level', v)),
-            option('回合制度', TURNS, o.turn, (v) => choose('turn', v)),
-            option('對局長度', LENGTHS, o.length, (v) => choose('length', v))))),
+            ruleOptions(o, keep)))),
       brief, h('div', { class: 'quickgo' }, quick, button('前往佈陣', start, 'main'))));
   paint();
   paintResume();
+  onMode(paint);
   return {
     enter(opts) {
       if (opts?.mode) o.mode = opts.mode;

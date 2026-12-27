@@ -3,7 +3,7 @@ import { MAX_VIOLATIONS, TURN_SECONDS } from '../core/rules.js';
 import { DeployScreen } from '../ui/deploy.js';
 import { button, h, put, toast } from '../ui/dom.js';
 import { Match } from '../ui/match.js';
-import { LENGTHS } from '../ui/setup.js';
+import { cleanCfg } from '../ui/setup.js';
 import * as sound from '../ui/sound.js';
 import { SIDE_NAME } from '../ui/tell.js';
 import { flag } from '../ui/title.js';
@@ -131,10 +131,11 @@ export class Online {
 
   async host(want, saved = null) {
     if (!(await this.take(saved?.id || tableId(), saved))) return;
-    const { nick, turn, length, side, priv } = want;
+    const { nick, side, priv } = want;
+    const cfg = cleanCfg(want.cfg);
     this.nick = nick;
-    this.want = want;
-    lobby.post({ role: 'host', nick, tok: this.tok, turn, length, side: side === 'any' ? 'any' : Number(side), priv: priv ? 1 : null });
+    this.want = { ...want, cfg };
+    lobby.post({ role: 'host', nick, tok: this.tok, cfg, side: side === 'any' ? 'any' : Number(side), priv: priv ? 1 : null });
     saveTab('room', { at: Date.now(), id: this.id, tok: this.tok, key: this.key, want }, false);
     this.set('host');
   }
@@ -244,8 +245,7 @@ export class Online {
     const { side } = this.want;
     const me = side === 'any' ? (Math.random() < 0.5 ? 0 : 1) : Number(side);
     const pair = (a, b) => (me ? [b, a] : [a, b]);
-    const cfg = { mode: this.want.turn, ...LENGTHS[this.want.length][2] };
-    this.sit(cleanInfo({ id: this.id, cfg, names: pair(this.nick, cleanName(g.nick)), toks: pair(this.tok, g.tok), priv: this.want.priv }), me);
+    this.sit(cleanInfo({ id: this.id, cfg: this.want.cfg, names: pair(this.nick, cleanName(g.nick)), toks: pair(this.tok, g.tok), priv: this.want.priv }), me);
     sound.play('turn');
     flag(`${cleanName(g.nick)}加入了`);
   }
@@ -262,7 +262,7 @@ export class Online {
     this.keep();
     this.set('deploy');
     this.app.show((root) => new DeployScreen(root, {
-      side: seat, title: `對上${info.names[1 - seat]}`, limit: DEPLOY_SECONDS, ready: '完成佈陣',
+      game: info.cfg.game, side: seat, title: `對上${info.names[1 - seat]}`, limit: DEPLOY_SECONDS, ready: '完成佈陣',
       onBack: () => { this.quit(); this.app.exit('pvp'); },
       onReady: (d) => this.deployed(d),
     }), 'pvp');
@@ -407,7 +407,7 @@ export class Online {
     if (!this.id || !this.table || this.seat < 0) return;
     const m = this.match;
     lobby.post({
-      role: 'play', nick: null, at: null, turn: null, length: null, side: null, tok: this.tok, info: this.table.info,
+      role: 'play', nick: null, at: null, cfg: null, side: null, tok: this.tok, info: this.table.info,
       ply: m ? m.S.ply : 0, done: m?.over ? 1 : null, ...this.table.write(this.seat), ...extra,
     });
   }

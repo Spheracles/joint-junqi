@@ -75,9 +75,9 @@ const SECRET = 'DEPLOYMENT-SECRET';
 
 // 1. 開房：大廳看得到基本資料
 const h = await host.seat();
-await host.presence({ t: { id: 'table00001', role: 'host', nick: '甲', tok: h.tok, turn: 'joint', length: 'full', side: 0 } });
+await host.presence({ t: { id: 'table00001', role: 'host', nick: '甲', tok: h.tok, cfg: { game: 'army' }, side: 0 } });
 await until(() => at(crowd, 'host'), '大廳出現房間');
-assert.deepEqual(at(crowd, 'host'), { id: 'table00001', role: 'host', nick: '甲', turn: 'joint', length: 'full', side: 0 });
+assert.deepEqual(at(crowd, 'host'), { id: 'table00001', role: 'host', nick: '甲', cfg: { game: 'army' }, side: 0 });
 
 // 2. 入座：同桌的人看得到完整狀態，大廳只看得到對局資料，不含佈陣
 const g = await guest.seat();
@@ -97,7 +97,7 @@ assert.ok(wire.length > 1000 && !wire.includes(SECRET) && !wire.includes('table0
 // 4. 冒用座位代號的狀態一律不採信
 crowd.sit('table00001');
 await crowd.presence({ t: { ...play, resign: true } });
-await wait(150);
+await wait(400); // 也等大家回應完剛才的招呼，下一項才不會被那些訊息補上
 assert.ok(![...host.list, ...guest.list].some((t) => t.resign));
 
 // 5. 漏掉一則更新，下一次報平安時會補齊

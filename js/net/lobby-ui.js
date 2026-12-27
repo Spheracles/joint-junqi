@@ -1,6 +1,7 @@
 // 線上對戰面板與觀戰清單的畫面。
-import { LENGTHS, SIDES, TURNS, option, remember, remembered } from '../ui/setup.js';
 import { button, h, icon, put } from '../ui/dom.js';
+import { mode, onMode } from '../ui/mode.js';
+import { RULE_DEFAULTS, RULE_VALID, SIDES, cfgOf, cfgText, option, remember, remembered, ruleOptions } from '../ui/setup.js';
 import { cleanName, inClaude, lobby } from './lobby.js';
 import { copyInvite, inviteUrl, sideWord } from './online.js';
 
@@ -8,7 +9,7 @@ const DOORS = {
   open: ['任何人', '房間會出現在大廳，誰都可以加入；你也可以把連結傳給朋友。'],
   link: ['有連結的人', '不會出現在大廳，只有拿到連結的人能加入或觀戰。'],
 };
-const valid = { turn: (v) => v in TURNS, length: (v) => v in LENGTHS, side: (v) => v in SIDES, nick: (v) => typeof v === 'string', door: (v) => v in DOORS };
+const valid = { ...RULE_VALID, side: (v) => v in SIDES, nick: (v) => typeof v === 'string', door: (v) => v in DOORS };
 const NO_CLAUDE = '目前的開啟方式無法連線。線上對戰需要登入 Claude 帳號，並由頁面擁有者用「分享」邀請加入；用公開連結瀏覽、未登入，或把檔案下載到本機開啟時都不能連線，可以改玩同機對戰。';
 const NO_CRYPTO = '目前的開啟方式無法連線。線上對戰需要用 https 開頭的網址打開，可以改玩同機對戰。';
 const SLOW = '還沒連上線，正在繼續嘗試。公司、學校或公共 Wi-Fi 有時會擋住這類連線，可以改用手機網路，或先玩同機對戰。';
@@ -21,7 +22,7 @@ function notice() {
   if (state === 'slow') return h('p', { class: 'note', text: SLOW });
   return h('p', { class: 'thinking' }, h('i'), '正在連線到大廳');
 }
-const terms = (r) => `${TURNS[r.turn][0]}，${LENGTHS[r.length][0]}，${sideWord(r.side)}`;
+const terms = (r) => `${cfgText(r.cfg)}，${sideWord(r.side)}`;
 const waiting = (text) => h('p', { class: 'thinking' }, h('i'), text);
 
 /** 平台的分享按鈕；不支援時整個標籤會維持隱藏。 */
@@ -37,7 +38,7 @@ function inviteBox(id) {
 }
 
 export function lobbyPanel(app) {
-  const o = remembered('online-setup', { nick: '', turn: 'joint', length: 'full', side: 'any', door: 'open' }, valid);
+  const o = remembered('online-setup', { nick: '', side: 'any', door: 'open', ...RULE_DEFAULTS }, valid);
   const body = h('div', { class: 'lobby' });
   const el = h('section', { class: 'panel' }, h('h2', { text: '線上對戰' }), body);
   const { online } = app;
@@ -53,15 +54,16 @@ export function lobbyPanel(app) {
   // 房間設定平常收起來，只顯示目前的選擇，「開房間」才不會被擠到畫面外
   const chosen = h('span', { class: 'muted' });
   const pick = (label, table, key) => option(label, table, o[key], (v) => { o[key] = v; sum(); });
-  const sum = () => { chosen.textContent = [!inClaude() && `${DOORS[o.door][0]}可加入`, SIDES[o.side][0], TURNS[o.turn][0], LENGTHS[o.length][0]].filter(Boolean).join('、'); };
+  const sum = () => { chosen.textContent = [cfgText(cfgOf(mode(), o)), !inClaude() && `${DOORS[o.door][0]}可加入`, SIDES[o.side][0]].filter(Boolean).join('，'); };
+  onMode(sum);
   const setup = h('details', { class: 'more' }, h('summary', null, h('span', { text: '房間設定' }), chosen),
-    h('div', { class: 'stack' }, !inClaude() && pick('誰可以加入', DOORS, 'door'), pick('你的陣營', SIDES, 'side'), pick('回合制度', TURNS, 'turn'), pick('對局長度', LENGTHS, 'length')));
+    h('div', { class: 'stack' }, !inClaude() && pick('誰可以加入', DOORS, 'door'), pick('你的陣營', SIDES, 'side'), ruleOptions(o, sum)));
   sum();
   const list = h('div', { 'aria-live': 'polite' });
   const signal = h('span');
   const openBtn = button('開房間', async () => {
     if (!(await app.free())) return;
-    await online.host({ nick: name(), turn: o.turn, length: o.length, side: o.side, priv: !inClaude() && o.door === 'link' });
+    await online.host({ nick: name(), cfg: cfgOf(mode(), o), side: o.side, priv: !inClaude() && o.door === 'link' });
     el.scrollIntoView({ block: 'start' }); // 表單收起後畫面會變短，把等待訊息帶回視線內
   }, 'main big', 'door');
   let shape = '';
@@ -158,7 +160,7 @@ export function livePanel(app, box) {
     }
     const all = lobby.games();
     put(box, all.length ? h('ul', { class: 'list' }, all.map((g) => h('li', null,
-      h('div', null, h('strong', { text: `${g.names[0]} 對 ${g.names[1]}` }), h('p', { class: 'small muted', text: `${TURNS[g.turn][0]}，${g.ply ? `第 ${(g.ply >> 1) + 1} 回合` : '佈陣中'}` })),
+      h('div', null, h('strong', { text: `${g.names[0]} 對 ${g.names[1]}` }), h('p', { class: 'small muted', text: `${cfgText(g.cfg)}，${g.ply ? `第 ${(g.ply >> 1) + 1} 回合` : '佈陣中'}` })),
       button('觀戰', async () => { if (await app.free()) app.online.watch(g); }, 'main small', 'eye')))) : h('p', { class: 'empty small', text: '目前沒有線上對局。有人開始對戰時，會自動出現在這裡。' }));
   };
   lobby.onChange(paint);

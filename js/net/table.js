@@ -1,6 +1,6 @@
 // 一張線上棋桌：把雙方各自公布的行動，還原成唯一的對局順序。
 // 沒有伺服器裁判，因此每一台裝置都用同一套規則從頭重算，結果必然一致。
-import { apply, checkDeploy, isLegal, newGame } from '../core/rules.js';
+import { gameOf } from '../core/games.js';
 import { decodeLog, encodeLog } from './codec.js';
 
 const orders = (acts) => acts.filter((a) => a.k !== 'relay').length;
@@ -9,6 +9,7 @@ export class Table {
   /** @param {{id:string, cfg:object, names:string[], toks:string[]}} info */
   constructor(info) {
     this.info = info;
+    this.game = gameOf(info.cfg);
     this.seats = [0, 1].map(() => ({ dep: null, segs: [], claims: {}, resign: false, here: false, seen: 0, quip: null }));
   }
 
@@ -21,12 +22,12 @@ export class Table {
   read(side, p) {
     const s = this.seats[side];
     let changed = false;
-    if (!s.dep && typeof p.dep === 'string' && !checkDeploy(p.dep)) {
+    if (!s.dep && typeof p.dep === 'string' && !this.game.checkDeploy(p.dep)) {
       s.dep = p.dep;
       changed = true;
     }
     if (typeof p.log === 'string' && p.log !== s.raw) {
-      const segs = decodeLog(p.log, side);
+      const segs = decodeLog(p.log, side, this.game);
       const size = (g) => g.reduce((n, x) => n + x.acts.length + (x.close ? 1 : 0), 0);
       if (size(segs) >= size(s.segs)) {
         s.segs = segs;
@@ -52,7 +53,7 @@ export class Table {
   write(side) {
     const s = this.seats[side];
     return {
-      dep: s.dep, log: encodeLog(s.segs, side), resign: s.resign || null,
+      dep: s.dep, log: encodeLog(s.segs, side, this.game), resign: s.resign || null,
       claims: Object.keys(s.claims).length ? Object.fromEntries(Object.entries(s.claims).map(([n, k]) => [`p${n}`, k])) : null,
     };
   }
@@ -73,6 +74,7 @@ export class Table {
   /** 由雙方紀錄推導出目前為止的完整行動順序。 */
   derive() {
     if (!this.ready) return [];
+    const { apply, isLegal, newGame } = this.game;
     const out = [];
     const S = newGame([this.seats[0].dep, this.seats[1].dep], this.info.cfg);
     const step = (a) => {
@@ -101,7 +103,8 @@ export class Table {
       }
       if (S.over || S.ply !== ply) continue;
       if (bad || !close) break;
-      step({ k: close });
+      // 陸軍棋不能不走棋就結束回合；真的沒走，只能算逾時
+      step({ k: isLegal(S, { k: close }) ? close : 'time' });
     }
     if (!S.over) {
       const k = this.seats.findIndex((s) => s.resign);

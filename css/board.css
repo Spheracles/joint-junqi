@@ -1,11 +1,14 @@
-/* 棋盤：所有尺寸都以一格的寬度 --c 推算，縮放時整體等比。 */
+/* 棋盤：所有尺寸都以 --c 推算，縮放時整體等比。棋盤長寬 --w、--h 與每格長寬 --cw、--ch 由 boards.js 決定，同樣以 --c 為單位。 */
 .bv { --c: 40px; --move: 280ms; position: relative; width: 100%; height: 100%; }
 .bv-port { position: absolute; inset: 0; overflow: auto; display: grid; place-content: safe center; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: none; border-radius: 12px; }
 .bv-port::-webkit-scrollbar { display: none; }
-.bv-stage { display: grid; grid-template-columns: calc(var(--c) * .56) calc(var(--c) * 17); grid-template-rows: calc(var(--c) * 17) calc(var(--c) * .56); }
-.bv-rows, .bv-cols { display: grid; color: #cfe3e3; background: var(--deep); font-size: calc(var(--c) * .29); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
-.bv-rows { position: sticky; left: 0; z-index: 6; grid-template-rows: repeat(17, 1fr); place-items: center; border-radius: 10px 0 0 0; }
-.bv-cols { position: sticky; bottom: 0; z-index: 6; grid-template-columns: repeat(17, 1fr); place-items: center; border-radius: 0 0 10px 0; }
+.bv-stage { display: grid; grid-template-columns: calc(var(--c) * .56) calc(var(--c) * var(--w)); grid-template-rows: calc(var(--c) * var(--h)) calc(var(--c) * .56); }
+.bv-rows, .bv-cols { color: #cfe3e3; background: var(--deep); font-size: calc(var(--c) * .29); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.bv-rows { position: sticky; left: 0; z-index: 6; border-radius: 10px 0 0 0; }
+.bv-cols { position: sticky; bottom: 0; z-index: 6; border-radius: 0 0 10px 0; }
+.bv-rows span, .bv-cols span { position: absolute; display: grid; place-items: center; }
+.bv-rows span { inset: calc(var(--c) * var(--at)) 0 auto; height: calc(var(--c) * var(--ch)); }
+.bv-cols span { inset: 0 auto 0 calc(var(--c) * var(--at)); width: calc(var(--c) * var(--cw)); }
 .bv-corner { position: sticky; left: 0; bottom: 0; z-index: 7; background: var(--deep); border-radius: 0 0 0 10px; }
 .bv-map { position: relative; overflow: hidden; border-radius: 0 10px 0 0; background: #6d9145; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
 .choosing .bv-map { cursor: pointer; }
@@ -31,7 +34,7 @@
 .routes.on circle { r: 14px; }
 
 /* 位置類元素 */
-.pc, .hl, .site, .zone, .burst { position: absolute; left: 0; top: 0; width: var(--c); height: var(--c); transform: translate(calc(var(--c) * var(--x)), calc(var(--c) * var(--y))); }
+.pc, .hl, .site, .zone, .burst { position: absolute; left: 0; top: 0; width: calc(var(--c) * var(--cw)); height: calc(var(--c) * var(--ch)); transform: translate(calc(var(--c) * var(--x)), calc(var(--c) * var(--y))); }
 
 /* 棋子：陸軍方牌、海軍船底、空軍拱頂，剪影就能分軍種 */
 .pc { display: grid; place-items: center; transition: transform var(--move) cubic-bezier(.3, .7, .3, 1), opacity .2s, scale .2s; }
@@ -68,7 +71,7 @@
 .hl { border-radius: calc(var(--c) * .14); }
 .hl.hover { z-index: 3; box-shadow: inset 0 0 0 2px #ffffffb0; transition: none; }
 .hl.sel { box-shadow: inset 0 0 0 max(2px, calc(var(--c) * .075)) var(--signal), 0 0 0 1px #0a2f3a; }
-.hl.move::after { content: ''; position: absolute; inset: 34%; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 max(1.5px, calc(var(--c) * .05)) #0a2f3acc; }
+.hl.move::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--c) * .32); height: calc(var(--c) * .32); translate: -50% -50%; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 max(1.5px, calc(var(--c) * .05)) #0a2f3acc; }
 .hl.last { inset: 0 auto auto 0; box-shadow: inset 0 0 0 max(1.5px, calc(var(--c) * .05)) var(--k); }
 .hl.last.s0 { --k: #ffd0c5; }
 .hl.last.s1 { --k: #cfe2ff; }
@@ -88,7 +91,7 @@
 
 /* 交戰 */
 .burst { display: grid; place-items: center; }
-.burst::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; border: calc(var(--c) * .09) solid var(--signal); animation: ring var(--t) ease-out both; }
+.burst::before { content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--c) * 1.36); height: calc(var(--c) * 1.36); translate: -50% -50%; border-radius: 50%; border: calc(var(--c) * .09) solid var(--signal); animation: ring var(--t) ease-out both; }
 .burst b { position: relative; padding: 2px 8px; border-radius: 7px; background: var(--deep); color: #fff; font: 700 max(13px, calc(var(--c) * .3))/1.5 var(--body); white-space: nowrap; animation: rise var(--t) ease-out both; }
 .burst.win b { background: #2f6a1d; }
 .burst.lose b { background: #8e2313; }
@@ -98,3 +101,10 @@
 
 .tight .bv-tools { display: none; }
 .bv-tools { position: absolute; right: 8px; top: 8px; z-index: 8; display: grid; border-radius: 10px; background: #083842d9; color: #fff; }
+
+/* 陸軍棋：每格寬、高不同，棋子是橫放的長方形，提示框貼著兵站 */
+.g-army .bv-map { background: #7f9a48; }
+.g-army .pc-b { width: 70%; height: 74%; border-radius: calc(var(--c) * .11); font-size: calc(var(--c) * .47); letter-spacing: .08em; text-indent: .08em; }
+.g-army .pc-eye { right: 17%; top: 5%; }
+.g-army.tiny .pc-b { width: 74%; height: 84%; font-size: calc(var(--c) * .54); letter-spacing: 0; text-indent: 0; }
+.g-army .hl { width: calc(var(--c) * 1.5); height: calc(var(--c) * .9); margin: calc(var(--c) * .05) 0 0 calc(var(--c) * .2); }

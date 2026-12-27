@@ -1,40 +1,30 @@
 // 棋盤畫面：地圖、航線、設施旗幟、棋子、提示、箭頭與交戰動畫。
 // 只負責「把某個視角的局面畫出來」，不判斷規則，也拿不到被遮蔽的身分。
 // 棋盤可以轉向：對局時紅藍一上一下，隨時可以對調。轉向只影響畫在哪裡，格子編號不變。
+// 兩種玩法共用這一套；棋盤的形狀、底圖與格子位置見 boards.js。
 
-import { CELLS, FACILITIES, NODES, ROUTES, SIZE, cellOf, colOf, nameOf, rowOf } from '../core/board.js';
-import { BRANCH, PIECES, RESULT_NAME, TYPES, nameOfType } from '../core/pieces.js';
-import { PIECE_MAX, sideOf } from '../core/rules.js';
+import { BOARDS } from './boards.js';
 import { emblem, h, icon, put, reduced, s, wait } from './dom.js';
 
-const COMFORT = 44; // 手指好按的格寬
-const EDGE = 0.56; // 座標條的寬度，以格為單位（與 board.css 一致）
-const LAST = SIZE - 1;
-
-/** 兩種擺法。xy 把欄、列換成畫面上由左上角算起的位置；地形兩岸對稱，所以共用同一張地圖。 */
-const WAYS = {
-  red: { xy: (c, r) => [LAST - r, LAST - c] }, // 紅軍（西岸）在下
-  blue: { xy: (c, r) => [r, c] }, // 藍軍（東岸）在下
-};
-for (const w of Object.values(WAYS)) {
-  w.x = new Uint8Array(CELLS);
-  w.y = new Uint8Array(CELLS);
-  w.cell = new Uint16Array(CELLS); // 畫面位置 → 格子
-  for (let i = 0; i < CELLS; i++) {
-    [w.x[i], w.y[i]] = w.xy(colOf(i), rowOf(i));
-    w.cell[w.y[i] * SIZE + w.x[i]] = i;
-  }
-}
+const COMFORT = 44; // 手指好按的大小
+const EDGE = 0.56; // 座標條的寬度，以 --c 為單位（與 board.css 一致）
+const RIM = EDGE + 0.06; // 棋盤加上座標條與邊緣的餘裕
 
 export class BoardView {
   /**
    * @param {object} o
+   * @param {'army'|'theater'} [o.game] 玩法
    * @param {(cell:number) => void} [o.onTap] 點選某一格
    * @param {boolean} [o.controls] 是否附縮放按鈕
    * @param {string} [o.label] 給輔助技術的名稱
    * @param {'red'|'blue'} [o.way] 哪一方在下，之後可用 orient 更換
    */
-  constructor({ onTap = null, controls = true, label = '棋盤', way = 'red' } = {}) {
+  constructor({ game = 'theater', onTap = null, controls = true, label = '棋盤', way = 'red' } = {}) {
+    const B = BOARDS[game];
+    this.B = B;
+    this.G = B.game;
+    // 設施與航線只有陸海空全域才有；行營與大本營的名牌只有陸軍棋才有
+    const { FACILITIES = [], NODES = [], PIECE_MAX, ROUTES = [], cellOf } = this.G;
     this.onTap = onTap;
     this.way = way;
     this.zoom = 1;
@@ -42,7 +32,7 @@ export class BoardView {
     this.faces = new Array(PIECE_MAX).fill('');
     this.pcs = new Array(PIECE_MAX).fill(null);
     this.speed = 1;
-    this.cursor = cellOf('E5');
+    this.cursor = cellOf(B.start);
 
     this.sites = FACILITIES.map((f) => this.spot('site', f.cell));
     this.zones = h('div', { class: 'bv-zones' });
@@ -60,28 +50,30 @@ export class BoardView {
     this.last = h('div', { class: 'bv-last' });
     this.arrows = s('g', { class: 'arrows' });
     this.land = h('img', {
-      src: 'img/map-1190.webp', srcset: 'img/map-1190.webp 1190w, img/map-2040.webp 2040w', sizes: '412px',
+      src: B.maps[0][0], srcset: B.maps.map(([src, w]) => `${src} ${w}w`).join(', '), sizes: '412px',
       alt: '', draggable: 'false', class: 'bv-img',
     });
+    const viewBox = `0 0 ${B.w * 100} ${B.h * 100}`;
     this.map = h('div', { class: 'bv-map' },
       this.land,
-      s('svg', { class: 'bv-svg under', viewBox: '0 0 1700 1700', 'aria-hidden': 'true' }, this.routes, this.trace),
+      s('svg', { class: 'bv-svg under', viewBox, 'aria-hidden': 'true' }, this.routes, this.trace),
       this.zones, this.last, this.hints, this.hover, this.army,
       h('div', { class: 'bv-sites' }, this.sites),
-      s('svg', { class: 'bv-svg over', viewBox: '0 0 1700 1700', 'aria-hidden': 'true' },
+      s('svg', { class: 'bv-svg over', viewBox, 'aria-hidden': 'true' },
         s('defs', null, ['tip-hint'].map((id) => s('marker', {
           id, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse',
         }, s('path', { d: 'M0 .8L9 5 0 9.200z', class: id })))),
         this.shots, this.arrows),
       this.fxLayer);
-    const strip = (cls) => h('div', { class: cls, 'aria-hidden': 'true' }, Array.from({ length: SIZE }, () => h('span')));
-    this.rows = strip('bv-rows');
-    this.cols = strip('bv-cols');
+    const { xs, ys } = B.ways[way];
+    const strip = (cls, list) => h('div', { class: cls, 'aria-hidden': 'true' }, list.map((v) => h('span', { style: { '--at': v } })));
+    this.rows = strip('bv-rows', ys);
+    this.cols = strip('bv-cols', xs);
     this.stage = h('div', { class: 'bv-stage' }, this.rows, this.map, h('div', { class: 'bv-corner' }), this.cols);
     this.paintNames();
     this.port = h('div', { class: 'bv-port', tabindex: onTap ? 0 : null, role: onTap ? 'application' : 'img', 'aria-label': label }, this.stage);
     this.say = h('div', { class: 'sr', 'aria-live': 'polite' });
-    this.el = h('div', { class: 'bv' }, this.port, this.say,
+    this.el = h('div', { class: `bv g-${game}`, style: { '--w': B.w, '--h': B.h, '--cw': B.cw, '--ch': B.ch } }, this.port, this.say,
       controls && h('div', { class: 'bv-tools' },
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': '放大棋盤', onclick: () => this.zoomBy(1.35) }, icon('zoomin')),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': '縮小棋盤', onclick: () => this.zoomBy(1 / 1.35) }, icon('zoomout')),
@@ -106,8 +98,11 @@ export class BoardView {
     if (!w || !t) return;
     const focus = this.focus(...(this.size || [w, t]));
     this.size = [w, t];
-    this.base = Math.max(12, Math.min(w, t) / (SIZE + 0.62));
-    const tight = w - t < 112; // 棋盤旁邊放不下縮放鍵，改用標題列的單一縮放鍵
+    const { B } = this;
+    const [byW, byH] = [w / (B.w + RIM), t / (B.h + RIM)];
+    this.base = Math.max(12, Math.min(byW, byH));
+    this.full = Math.max(1, byH / this.base); // 放大到這麼多倍，就剛好填滿高度
+    const tight = w - this.base * (B.w + RIM) < 112; // 棋盤旁邊放不下縮放鍵，改用標題列的單一縮放鍵
     this.el.classList.toggle('tight', tight);
     this.zoomBtn?.classList.toggle('on', tight);
     this.apply();
@@ -131,21 +126,30 @@ export class BoardView {
     this.el.style.setProperty('--c', `${this.c.toFixed(2)}px`);
     this.el.classList.toggle('zoomed', this.zoom > 1.02);
     this.el.classList.toggle('tiny', this.c < 27);
-    this.land.sizes = `${Math.round(this.c * SIZE)}px`; // 放大後自動換成較細緻的地圖
+    this.land.sizes = `${Math.round(this.c * this.B.w)}px`; // 放大後自動換成較細緻的地圖
     this.zoomFace();
   }
 
   // ── 方向 ──
-  x(cell) { return WAYS[this.way].x[cell]; }
+  x(cell) { return this.B.ways[this.way].x[cell]; }
 
-  y(cell) { return WAYS[this.way].y[cell]; }
+  y(cell) { return this.B.ways[this.way].y[cell]; }
 
-  mid(cell) { return [this.x(cell) * 100 + 50, this.y(cell) * 100 + 50]; }
+  /** 格子中央在 SVG 裡的座標。 */
+  mid(cell) { return [(this.x(cell) + this.B.cw / 2) * 100, (this.y(cell) + this.B.ch / 2) * 100]; }
 
-  /** 畫面上第 x 欄、第 y 列是哪一格；超出棋盤時取最近的一格。 */
+  /** 畫面上第 gx 欄、第 gy 列是哪一格；超出棋盤時取最近的一格。 */
+  cellIn(gx, gy) {
+    const { cell, xs, ys } = this.B.ways[this.way];
+    const near = (v, list) => Math.max(0, Math.min(list.length - 1, v));
+    return cell[near(gy, ys) * xs.length + near(gx, xs)];
+  }
+
+  /** 畫面上 (x, y) 這一點落在哪一格，以 --c 為單位；不在格子上時取最近的一格。 */
   cellOn(x, y) {
-    const near = (v) => Math.max(0, Math.min(LAST, Math.floor(v)));
-    return WAYS[this.way].cell[near(y) * SIZE + near(x)];
+    const { xs, ys } = this.B.ways[this.way];
+    const near = (v, list, size) => list.reduce((best, a, k) => (Math.abs(a + size / 2 - v) < Math.abs(list[best] + size / 2 - v) ? k : best), 0);
+    return this.cellIn(near(x, xs, this.B.cw), near(y, ys, this.B.ch));
   }
 
   /** 把棋盤轉到另一個方向。所有東西都留在原本的格子上，只是重新擺放。 */
@@ -173,15 +177,16 @@ export class BoardView {
     this.stage.animate([{ transform: 'rotate(180deg) scale(.92)', opacity: 0.25 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2, .7, .2, 1)' });
   }
 
-  /** 左緣標欄名 A–Q，下緣標列號 1–17。 */
+  /** 左緣與下緣的座標。 */
   paintNames() {
-    [...this.rows.children].forEach((el, k) => { el.textContent = nameOf(this.cellOn(0, k))[0]; });
-    [...this.cols.children].forEach((el, k) => { el.textContent = nameOf(this.cellOn(k, 0)).slice(1); });
+    const { B, G } = this;
+    [...this.rows.children].forEach((el, k) => { [el.textContent] = B.edges(G.nameOf(this.cellIn(0, k))); });
+    [...this.cols.children].forEach((el, k) => { [, el.textContent] = B.edges(G.nameOf(this.cellIn(k, 0))); });
   }
 
   /** 以某一格為中心縮放。 */
   zoomTo(z, cell = null) {
-    const focus = cell === null ? this.focus() : [this.x(cell) + EDGE + 0.5, this.y(cell) + 0.5];
+    const focus = cell === null ? this.focus() : [this.x(cell) + EDGE + this.B.cw / 2, this.y(cell) + this.B.ch / 2];
     this.zoom = Math.max(1, Math.min(z, Math.max(1, 96 / this.base)));
     this.apply();
     this.center(focus);
@@ -192,10 +197,10 @@ export class BoardView {
   fit() { this.zoomTo(1); }
 
   /** 版面比棋盤高時，放大到剛好填滿高度。 */
-  fill() { this.zoomTo(this.port.clientHeight / Math.max(1, this.port.clientWidth)); }
+  fill() { this.zoomTo(this.full || 1); }
 
   /** 目前是不是看著全圖，或剛好填滿的樣子。 */
-  whole() { return this.zoom < 1.02 || Math.abs(this.zoom - this.port.clientHeight / this.port.clientWidth) < 0.02; }
+  whole() { return this.zoom < 1.02 || Math.abs(this.zoom - this.full) < 0.02; }
 
   flipFace() {
     if (!this.flipBtn) return;
@@ -226,7 +231,7 @@ export class BoardView {
     const ys = cells.map((x) => this.y(x));
     const p = this.port;
     const c = this.c;
-    const box = [Math.min(...xs) * c, Math.min(...ys) * c, (Math.max(...xs) + 1.7) * c, (Math.max(...ys) + 1.6) * c];
+    const box = [Math.min(...xs) * c, Math.min(...ys) * c, (Math.max(...xs) + this.B.cw + 0.7) * c, (Math.max(...ys) + this.B.ch + 0.6) * c];
     let { scrollLeft: l, scrollTop: t } = p;
     if (box[2] - box[0] < p.clientWidth) l = Math.min(box[0], Math.max(l, box[2] - p.clientWidth));
     else l = (box[0] + box[2] - p.clientWidth) / 2;
@@ -237,9 +242,10 @@ export class BoardView {
 
   cellAt(e) {
     const r = this.map.getBoundingClientRect();
-    const x = ((e.clientX - r.left) / r.width) * SIZE;
-    const y = ((e.clientY - r.top) / r.height) * SIZE;
-    return x < 0 || y < 0 || x >= SIZE || y >= SIZE ? -1 : this.cellOn(x, y);
+    const { w, h: tall } = this.B;
+    const x = ((e.clientX - r.left) / r.width) * w;
+    const y = ((e.clientY - r.top) / r.height) * tall;
+    return x < 0 || y < 0 || x >= w || y >= tall ? -1 : this.cellOn(x, y);
   }
 
   listen() {
@@ -249,7 +255,7 @@ export class BoardView {
       if (cell < 0) return;
       this.cursor = cell;
       // 全圖模式下格子太小，第一下先放大到指尖按得準的大小；可以順便選棋，但不會直接下令
-      const small = this.c < 27 && coarse.matches;
+      const small = this.tooSmall && coarse.matches;
       if (small) this.zoomTo(COMFORT / this.base, cell);
       this.onTap(cell, small);
     });
@@ -264,7 +270,8 @@ export class BoardView {
       const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (d) {
         e.preventDefault();
-        const nx = this.cellOn(this.x(this.cursor) + d[0], this.y(this.cursor) + d[1]);
+        const { gx, gy } = this.B.ways[this.way];
+        const nx = this.cellIn(gx[this.cursor] + d[0], gy[this.cursor] + d[1]);
         if (nx === this.cursor) return;
         this.cursor = nx;
         this.hover.hidden = false;
@@ -290,8 +297,12 @@ export class BoardView {
     this.port.addEventListener('touchend', () => { pinch = null; }, { passive: true });
   }
 
+  /** 格子小到手指按不準。 */
+  get tooSmall() { return this.c < this.B.fine; }
+
   tell(cell) {
-    const V = this.V;
+    const { V } = this;
+    const { nameOf, nameOfType, sideOf } = this.G;
     const id = V ? V.at[cell] : -1;
     const who = id >= 0 ? `${sideOf(id) ? '藍軍' : '紅軍'}${nameOfType(V.T[id])}` : '空格';
     return `${nameOf(cell)}，${who}`;
@@ -318,15 +329,16 @@ export class BoardView {
     }
     if (el.skip && pts.length > 1) {
       const [[x, y], [u, v]] = pts;
-      const d = Math.hypot(u - x, v - y) || 1;
-      pts[0] = [x + ((u - x) / d) * el.skip, y + ((v - y) / d) * el.skip];
+      const [gx, gy] = this.B.gap;
+      const d = Math.hypot((u - x) / gx, (v - y) / gy) || 1;
+      pts[0] = [x + (u - x) / d, y + (v - y) / d];
     }
     el.setAttribute('points', pts.map((p) => p.map(Math.round).join()).join(' '));
     return el;
   }
 
-  /** skip：起點往前移多少，避免蓋住出發棋子的字。 */
-  line(cells, cls, tip = null, skip = 0) {
+  /** skip：起點往前移一些，避免蓋住出發棋子的字。 */
+  line(cells, cls, tip = null, skip = false) {
     return this.plot(Object.assign(s('polyline', { class: cls, 'marker-end': tip && `url(#${tip})` }), { cells, skip }));
   }
 
@@ -337,6 +349,7 @@ export class BoardView {
     if (this.faces[id] === key) return;
     this.faces[id] = key;
     const el = this.pcs[id];
+    const { BRANCH, PIECES, TYPES, sideOf } = this.G;
     const hid = t >= TYPES;
     el.className = `pc at s${sideOf(id)} b${BRANCH[t]}${hid ? ' hid' : ''}${shown ? ' shown' : ''}`;
     put(el, h('span', { class: 'pc-b' }, hid ? emblem(BRANCH[t]) : h('b', { text: PIECES[t].face })), shown ? h('i', { class: 'pc-eye' }) : null);
@@ -345,7 +358,7 @@ export class BoardView {
   /** 讓畫面與局面完全一致。V 必須是已遮蔽過的視角。 */
   sync(V) {
     this.V = V;
-    for (let id = 0; id < PIECE_MAX; id++) {
+    for (let id = 0; id < this.pcs.length; id++) {
       const cell = V.C[id];
       let el = this.pcs[id];
       if (cell < 0) {
@@ -363,8 +376,8 @@ export class BoardView {
       this.face(id, V.T[id], V.R[id]);
       this.at(el, cell);
     }
-    FACILITIES.forEach((f, k) => { this.sites[k].className = `site at s${V.ctl[f.id]} k-${f.kind}`; });
-    this.drawZones(V.marks.filter((m) => V.ply < m.until));
+    this.sites.forEach((el, k) => { el.className = `site at s${V.ctl[k]} k-${this.G.FACILITIES[k].kind}`; });
+    if (V.marks) this.drawZones(V.marks.filter((m) => V.ply < m.until));
   }
 
   drawZones(marks) {
@@ -383,7 +396,7 @@ export class BoardView {
   suggest(paths) {
     this.arrows.replaceChildren();
     for (const p of paths) {
-      if (p.length > 1) this.arrows.append(this.line(p, 'casing', null, 40), this.line(p, 'hint', 'tip-hint', 40));
+      if (p.length > 1) this.arrows.append(this.line(p, 'casing', null, true), this.line(p, 'hint', 'tip-hint', true));
       else this.arrows.append(this.ring(p[0], 'casing', 50), this.ring(p[0], 'hint', 50));
     }
   }
@@ -432,7 +445,7 @@ export class BoardView {
             a.firstChild?.animate([{ translate: '0 0' }, { translate: `${dx * k}px ${dy * k}px` }, { translate: '0 0' }], { duration: 300 / this.speed, easing: 'ease-out' });
           }
           await this.pause(140);
-          this.burst(v.cell, RESULT_NAME[v.r], ['', 'win', 'lose', 'both', 'none', 'none'][v.r]);
+          this.burst(v.cell, this.G.RESULT_NAME[v.r], ['', 'win', 'lose', 'both', 'none', 'none'][v.r]);
           await this.pause(300);
           break;
         }
@@ -446,7 +459,7 @@ export class BoardView {
         case 'flagshow':
           if (el) {
             const t = v.e === 'reveal' ? v.t : V.T[v.id];
-            if (t < TYPES) this.face(v.id, t, 1);
+            if (t < this.G.TYPES) this.face(v.id, t, 1);
             if (!reduced()) el.firstChild?.animate([{ transform: 'rotateY(90deg)' }, { transform: 'rotateY(0)' }], { duration: 260 / this.speed });
             await this.pause(240);
           }
@@ -476,7 +489,7 @@ export class BoardView {
           await this.pause(300);
           break;
         case 'take':
-          this.sites[v.f].className = `site at s${v.side} k-${FACILITIES[v.f].kind} pop`;
+          this.sites[v.f].className = `site at s${v.side} k-${this.G.FACILITIES[v.f].kind} pop`;
           await this.pause(160);
           break;
         default:

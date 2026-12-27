@@ -1,12 +1,9 @@
 // 對局畫面：同一個畫面服務人機、幕僚、同機、連線、觀戰與示範對局。
+// 陸軍棋與陸海空全域也共用這一個畫面：規則取自 match.game，畫面上不同的地方取自 skins.js。
 
-import { FACILITIES, FACILITY_NAME } from '../core/board.js';
-import { BRANCH_NAME, PER_SIDE, TYPES, VALUE } from '../core/pieces.js';
-import { MAX_VIOLATIONS, TURN_SECONDS, isCut, isLegal, orderPath, scores, sideOf } from '../core/rules.js';
 import { ai } from '../ai/client.js';
 import { LEVELS } from '../ai/host.js';
-import { VOICES } from '../data/voices.js';
-import { BIOS } from '../data/bios.js';
+import { voiceOf } from '../data/words.js';
 import { BoardView, flipButton } from './board-view.js';
 import { resetView, splitBar, turnView, wayOf } from './layout.js';
 import { OrderPad } from './orders.js';
@@ -16,6 +13,7 @@ import { SIDE_NAME, tell, verdictText } from './tell.js';
 import { tile } from './cards.js';
 import { ask, button, choice, dialog, h, icon, put, s, toast, wait } from './dom.js';
 import { roundsOf } from './match.js';
+import { skinOf } from './skins.js';
 import { addRecord, drop, save, setSetting, settings } from './store.js';
 import * as sound from './sound.js';
 
@@ -36,13 +34,14 @@ export class PlayScreen {
   constructor(root, match, o) {
     this.root = root;
     this.m = match;
+    this.skin = skinOf(match.cfg);
     this.o = o;
     this.kind = match.kind;
     this.hot = match.kind === 'hotseat';
     this.exhibit = match.kind === 'exhibit' || match.kind === 'replay'; // 全程旁觀，附播放控制
     this.side = this.hot ? 0 : o.side;
     this.eye = o.view ?? (this.side >= 0 ? this.side : 'none');
-    this.odds = new Odds();
+    this.odds = new Odds(match.cfg);
     this.busy = false;
     this.paused = false;
     this.speed = 1;
@@ -50,7 +49,7 @@ export class PlayScreen {
     this.lines = [];
     this.dead = false;
     this.vv = match.view(this.hot ? this.side : this.eye);
-    warm();
+    warm(match.cfg);
     this.build();
     this.pad = new OrderPad(this);
     this.pad.acts = [];
@@ -58,7 +57,7 @@ export class PlayScreen {
     match.seats.forEach((seat, k) => {
       if (seat.type !== 'ai') return;
       seat.key = `ai-${match.id}-${k}`;
-      ai.open({ key: seat.key, persona: seat.persona, seed: match.seed + k * 13 + 1, level: seat.level || 'max' }).catch(() => {});
+      ai.open({ key: seat.key, game: match.game.key, persona: seat.persona, seed: match.seed + k * 13 + 1, level: seat.level || 'max' }).catch(() => {});
     });
     this.tabs();
     this.refresh();
@@ -67,8 +66,8 @@ export class PlayScreen {
 
   // ── 版面 ──
   build() {
-    const { m } = this;
-    this.board = new BoardView({ onTap: (c, small) => this.pad.tap(c, small), way: this.way, label: '棋盤。用方向鍵移動游標，Enter 選取。' });
+    const { m, skin } = this;
+    this.board = new BoardView({ game: m.game.key, onTap: (c, small) => this.pad.tap(c, small), way: this.way, label: '棋盤。用方向鍵移動游標，Enter 選取。' });
     this.ctx = h('div', { class: 'ctx' });
     this.roundText = h('span', { class: 'round num' });
     this.arc = s('circle', { class: 'arc', cx: 32, cy: 32, r: 28, pathLength: 100 });
@@ -78,8 +77,10 @@ export class PlayScreen {
     this.turnText = h('h3', { class: 'turn-t', 'aria-live': 'polite' });
     this.chips = h('div', { class: 'chips' });
     this.pips = h('p', { class: 'pips' });
-    this.endBtn = button('結束回合', () => this.endTurn(), 'main');
-    this.turnCard = h('div', { class: 'turn' }, this.clock, h('div', { class: 'turn-m' }, this.turnText, this.chips), this.endBtn, this.pips);
+    this.endBtn = skin.passes && button('結束回合', () => this.endTurn(), 'main');
+    // 沒有「結束回合」按鈕時，違規次數就放在同一排，省下一列高度
+    this.turnCard = h('div', { class: 'turn' }, this.clock,
+      h('div', { class: 'turn-m' }, this.turnText, this.chips, !this.endBtn && this.pips), this.endBtn, this.endBtn && this.pips);
     this.people = h('div', { class: 'seats' }, m.seats.map((seat, k) => this.seatCard(seat, k)));
     this.tabBar = h('div', { class: 'tabs', role: 'tablist' });
     this.tabBody = h('div', { class: 'tab-b' });
@@ -107,7 +108,7 @@ export class PlayScreen {
     const say = h('p', { class: 'say' });
     seat.say = say;
     if (!show && this.side >= 0 && !this.hot && k === this.side) return null;
-    const bio = seat.persona && BIOS[seat.persona];
+    const bio = !!seat.persona;
     return h('div', { class: `seat s${k}` },
       bio ? h('img', { src: `img/people/${seat.persona}.webp`, alt: '', width: 60, height: 60 }) : h('span', { class: 'seat-i' }, icon('users', 26)),
       h('div', null,
@@ -217,14 +218,14 @@ export class PlayScreen {
       try {
         r = await ai.think({ key: seat.key, V: m.view(side), intel: m.its[side].toJSON(), foeP: m.foeGuess(side), why: this.exhibit, ms: this.speed > 1 ? 700 / this.speed : undefined });
       } catch {
-        r = { a: { k: 'end' } };
+        r = { a: m.game.anyAction(m.S) };
       }
       const least = (this.exhibit ? 900 : 380) / this.speed;
       await wait(Math.max(0, least - (performance.now() - t0)));
       while (this.paused && !this.once && !this.dead) await wait(120);
       if (this.dead || m.over || m.S.side !== side) return;
       this.once = false;
-      await this.enact(isLegal(m.S, r.a) ? r.a : { k: 'end' }, r.why);
+      await this.enact(m.isLegal(r.a) ? r.a : m.game.anyAction(m.S), r.why);
     }
   }
 
@@ -255,7 +256,7 @@ export class PlayScreen {
     const k = this.side;
     const box = h('div', { class: `veil s${k}` },
       h('h2', { text: `請把裝置交給${this.m.seats[k].name}` }),
-      h('p', { text: `${SIDE_NAME[k]}的回合。按下按鈕後才會顯示棋子，並開始 ${TURN_SECONDS} 秒倒數。` }),
+      h('p', { text: `${SIDE_NAME[k]}的回合。按下按鈕後才會顯示棋子，並開始 ${this.m.game.TURN_SECONDS} 秒倒數。` }),
       button('我是' + this.m.seats[k].name + '，開始', () => {
         box.remove();
         this.veil = false;
@@ -269,7 +270,7 @@ export class PlayScreen {
 
   /** 玩家下令。 */
   async command(a) {
-    if (!this.commanding() || !isLegal(this.m.S, a)) return;
+    if (!this.commanding() || !this.m.isLegal(a)) return;
     this.adviser?.react(a);
     const side = this.m.S.side;
     const t0 = Date.now();
@@ -315,7 +316,7 @@ export class PlayScreen {
       ai.feel(key.key, ev, key.side).catch(() => {});
     }
     const act = { a, ev, side };
-    const line = tell(act, before);
+    const line = tell(m.game, act, before);
     if (line.text) this.lines.unshift({ ...line, side, round: (V.ply >> 1) + 1, why });
     this.mark(a, before, side);
     this.noise(ev);
@@ -347,7 +348,7 @@ export class PlayScreen {
       this.trail = this.trail.filter((t) => t.side !== side);
       this.trailPly = this.m.log.at(-1).ply;
     }
-    const path = orderPath(before, a);
+    const path = this.m.game.orderPath(before, a);
     if (path.length > 1) this.trail.push({ path, side });
   }
 
@@ -359,11 +360,12 @@ export class PlayScreen {
   }
 
   // ── 人物的話 ──
-  voice(seat, kind) { if (seat.persona && VOICES[seat.persona]) seat.say.textContent = any(VOICES[seat.persona][kind]); }
+  voice(seat, kind) { if (seat.persona && seat.say) seat.say.textContent = any(voiceOf(this.m.game.key, seat.persona)[kind]); }
 
   sayWhy(seat, why) { put(seat.say, h('span', { class: 'tag', text: why.modelName }), ` ${why.line}`); }
 
   chat(ev, side) {
+    const { VALUE, sideOf } = this.m.game;
     const lost = [0, 0];
     for (const v of ev) if (v.e === 'dead') lost[sideOf(v.id)] = Math.max(lost[sideOf(v.id)], VALUE[this.m.S.T[v.id]]);
     this.m.seats.forEach((seat, k) => {
@@ -373,7 +375,7 @@ export class PlayScreen {
       else if (lost[1 - k] && side === k && Math.random() < 0.7) this.voice(seat, 'capture');
     });
     if (this.adviser && side !== this.side) {
-      if (lost[this.side] >= 36) this.adviser.say('big');
+      if (lost[this.side] >= this.skin.HEAVY) this.adviser.say('big');
       else if (lost[this.side]) this.adviser.say('lost');
     }
   }
@@ -382,6 +384,7 @@ export class PlayScreen {
   tick() {
     const { m } = this;
     if (this.dead || m.over) return;
+    const { MAX_VIOLATIONS, TURN_SECONDS } = m.game;
     const live = m.clockAt !== null;
     const left = m.left();
     const sec = Math.ceil(left / 1000);
@@ -419,6 +422,7 @@ export class PlayScreen {
   paintTurn() {
     const { m } = this;
     const { S } = m;
+    const { MAX_VIOLATIONS } = m.game;
     if (m.over && !m.script) {
       this.roundText.textContent = `第 ${roundsOf(S.ply, S.over)} 回合`;
       this.paintEnd();
@@ -429,13 +433,9 @@ export class PlayScreen {
     this.roundText.textContent = `第 ${(S.ply >> 1) + 1} 回合`;
     this.turnCard.className = `turn s${S.side}${mine ? ' mine' : ''}`;
     this.turnText.textContent = m.over ? '對局結束' : mine && !this.hot ? '輪到你' : seat.type === 'ai' ? `${seat.name}思考中` : `輪到${seat.name}`;
-    const single = S.cfg.mode === 'single';
-    const names = single ? ['任一軍種'] : BRANCH_NAME;
-    put(this.chips, names.map((n, b) => {
-      const on = single ? S.ord[3] > 0 : S.ord[b] > 0 && S.used < S.cap;
-      return h('span', { class: `chip${on ? ' on' : ''}`, title: on ? '還有一道命令' : '已用完或無法行動' }, n);
-    }), S.bonus > 0 && h('span', { class: 'chip on extra', text: '轉令 +1' }), S.cap < 99 && h('span', { class: 'chip warn', text: '通聯癱瘓' }));
+    put(this.chips, this.skin.chips(S));
     put(this.pips, [0, 1].map((k) => h('span', { class: S.viol[k] ? 'red' : null, text: `${SIDE_NAME[k]}違規 ${S.viol[k]}／${MAX_VIOLATIONS}　` })));
+    if (!this.endBtn) return;
     this.endBtn.hidden = this.side < 0;
     this.endBtn.disabled = !this.commanding();
     this.endBtn.lastChild.textContent = '結束回合';
@@ -445,7 +445,7 @@ export class PlayScreen {
     const { m } = this;
     if (this.veil) return h('p', { class: 'muted small', text: '換手中。' });
     if (this.commanding()) {
-      return h('p', { class: 'muted small', text: this.adviser ? '點選自己的棋子下令，或直接採納下方幕僚的建議。' : '點選自己的棋子下令。黃點是可以去的地方，紅框是可以攻擊的敵棋；棋子右上角的小黃點表示身分已公開。' });
+      return h('p', { class: 'muted small', text: this.adviser ? '點選自己的棋子下令，或直接採納下方幕僚的建議。' : this.skin.IDLE });
     }
     if (this.exhibit) return h('p', { class: 'muted small', text: '點棋盤上的任何棋子，可以查看它的資料或推測。' });
     return h('p', { class: 'muted small', text: m.over ? '對局已結束，全部棋子都已亮明。' : '等待對手行動。你可以先點選敵棋，查看推測的身分。' });
@@ -456,8 +456,9 @@ export class PlayScreen {
   // ── 分頁內容 ──
   statePanel() {
     const { m } = this;
+    const { PER_SIDE, TYPES } = m.game;
     const V = this.vv;
-    const S = m.S;
+    const { S } = m;
     const block = (k) => {
       const own = this.eye === 'all' || this.side === k || m.over;
       const T0 = own ? S.T : V.T;
@@ -466,18 +467,13 @@ export class PlayScreen {
       gone.sort((a, b) => (a >= TYPES) - (b >= TYPES) || a - b);
       return h('section', { class: 'st' },
         h('h4', null, h('span', { class: `tag s${k}`, text: SIDE_NAME[k] }), ` ${m.seats[k].name}`, h('span', { class: 'muted small num', text: `　陣亡 ${gone.length}／${PER_SIDE}` })),
-        gone.length ? h('div', { class: 'lost' }, gone.map((t) => tile(t, k, 'mini'))) : h('p', { class: 'small muted', text: '尚無損失。' }));
+        gone.length ? h('div', { class: 'lost' }, gone.map((t) => tile(m.game, t, k, 'mini'))) : h('p', { class: 'small muted', text: '尚無損失。' }));
     };
-    const site = (k) => h('ul', { class: 'sites' }, FACILITIES.filter((f) => f.side === k).map((f) => h('li', null,
-      h('i', { class: `flag s${S.ctl[f.id]}` }), `${f.name} ${FACILITY_NAME[f.kind]}`, f.kind === 'depot' && isCut(S, k) && h('span', { class: 'tag', text: '斷鏈' }))));
-    const once = this.side >= 0 ? this.side : 0;
-    return h('div', { class: 'state' }, block(this.side >= 0 ? this.side : 0), block(this.side >= 0 ? 1 - this.side : 1),
-      h('details', { class: 'more' }, h('summary', { text: '設施控制權' }), h('div', { class: 'two' }, site(0), site(1))),
-      this.side >= 0 && h('p', { class: 'small muted', text: `每局一次的能力：戰場轉令${S.once[once] ? '已用' : '可用'}、機降${S.once[2 + once] ? '已用' : '可用'}、電子標定${S.once[4 + once] ? '已用' : '可用'}。` }));
+    return h('div', { class: 'state' }, block(this.side >= 0 ? this.side : 0), block(this.side >= 0 ? 1 - this.side : 1), this.skin.extra(S, this.side));
   }
 
   logPanel() {
-    if (!this.lines.length) return h('p', { class: 'small muted', text: '對局開始後，每道命令的公開結果會記在這裡。' });
+    if (!this.lines.length) return h('p', { class: 'small muted', text: '對局開始後，每一步的公開結果會記在這裡。' });
     return h('ol', { class: 'log' }, this.lines.slice(0, 120).map((x) => h('li', { class: `s${x.side} ${x.tone}` },
       h('span', { class: 'num r', text: x.round }), h('div', null, h('p', { text: x.text }),
         x.why && this.exhibit && h('p', { class: 'small muted' }, h('strong', { text: `${x.why.modelName}　` }), x.why.line, x.why.facts.join(''))))));
@@ -508,15 +504,15 @@ export class PlayScreen {
       this.adviser.rest();
       this.adviser.say(over.w === this.side ? 'win' : 'lost');
     }
-    const sc = scores(m.S);
+    const sc = m.game.scores(m.S);
     const title = over.w < 0 ? '平手' : win === null ? `${SIDE_NAME[over.w]}獲勝` : win ? '你贏了' : '你輸了';
     const rival = m.seats.find((seat, k) => seat.type === 'ai' && k !== this.side);
     const d = dialog(title, [
       h('p', { class: 'big', text: verdictText(over, (k) => `${m.seats[k].name}（${SIDE_NAME[k]}）`) }),
       h('dl', { class: 'facts' },
         h('div', null, h('dt', { text: '回合數' }), h('dd', { class: 'num', text: roundsOf(m.S.ply, over) })),
-        h('div', null, h('dt', { text: '紅軍戰果' }), h('dd', { class: 'num', text: Math.round(sc[0]) })),
-        h('div', null, h('dt', { text: '藍軍戰果' }), h('dd', { class: 'num', text: Math.round(sc[1]) }))),
+        h('div', null, h('dt', { text: `紅軍${this.skin.SCORE}` }), h('dd', { class: 'num', text: Math.round(sc[0]) })),
+        h('div', null, h('dt', { text: `藍軍${this.skin.SCORE}` }), h('dd', { class: 'num', text: Math.round(sc[1]) }))),
       rival && h('div', { class: 'parting' }, h('img', { src: `img/people/${rival.persona}.webp`, alt: rival.name, width: 72, height: 72 }), h('p', { class: 'say', text: rival.say.textContent })),
       h('p', { class: 'small muted', text: '棋盤上的暗棋已全部亮明，可以關閉這個視窗慢慢看。這局已存入本機，可在「觀戰模式」重播。' }),
       h('div', { class: 'row end' }, button('看棋盤', () => d.close(), 'ghost'), button('回到選單', () => { d.close(); this.o.onExit(); }),
@@ -555,7 +551,7 @@ export class PlayScreen {
 
   async help() {
     const { quickRef } = await import('./overview.js');
-    dialog('規則速查', quickRef(), { wide: true });
+    dialog(`${this.m.game.name}規則速查`, quickRef(this.m.game.key), { wide: true });
   }
 
   destroy() {

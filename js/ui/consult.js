@@ -1,7 +1,5 @@
 // 深度問策：請 Claude 以該人物的心智模型，在引擎算出的候選中做取捨。
 // 只在 claude.ai 內、由使用者按下按鈕時才會呼叫；其他環境會自動隱藏。
-import { isLegal } from '../core/rules.js';
-import { BRANCH_NAME } from '../core/pieces.js';
 import { button, h, put } from './dom.js';
 
 let pending = null;
@@ -15,16 +13,17 @@ export const canConsult = async () => !blocked && !!(await sampler());
 
 function brief(adviser, list) {
   const { bio, sc, data } = adviser;
-  const { S } = sc.m;
+  const { S, game } = sc.m;
+  const army = game.key === 'army';
   return [
-    `你在一款原創軍棋遊戲中擔任玩家的幕僚，依「${bio.name}」的心智模型分析棋局。這是遊戲用的認知模擬，不是歷史人物本人，不要聲稱自己是本人，也不要引用史料中的名言。`,
+    `你在一款${army ? '傳統陸軍棋' : '原創軍棋'}遊戲中擔任玩家的幕僚，依「${bio.name}」的心智模型分析棋局。這是遊戲用的認知模擬，不是歷史人物本人，不要聲稱自己是本人，也不要引用史料中的名言。`,
     '五個心智模型：',
     ...bio.models.map(([n, gist, board], i) => `${i + 1}. ${n}：${gist}${board}`),
     `棋風：${bio.play}`,
     '',
-    `目前是第 ${(S.ply >> 1) + 1} 回合，玩家是${sc.side ? '藍軍（東岸）' : '紅軍（西岸）'}。${data.say}`,
+    `目前是第 ${(S.ply >> 1) + 1} 回合，玩家是${sc.side ? '藍軍' : '紅軍'}${army ? '' : sc.side ? '（東岸）' : '（西岸）'}。${data.say}`,
     '引擎已經算出下列合法候選，編號、內容與事實如下（勝率依公開情報推算）：',
-    ...list.map((x, i) => `${i + 1}. ［${BRANCH_NAME[x.b]}］${x.title}。${x.facts.join('')}引擎評分 ${x.score}，風險 ${{ low: '低', mid: '中', high: '高' }[x.risk]}，主要出自「${x.modelName}」。`),
+    ...list.map((x, i) => `${i + 1}. ${army ? '' : `［${game.BRANCH_NAME[x.b]}］`}${x.title}。${x.facts.join('')}引擎評分 ${x.score}，風險 ${{ low: '低', mid: '中', high: '高' }[x.risk]}，主要出自「${x.modelName}」。`),
     '',
     '請只從候選中選一個。第一行只寫「採用：編號」。接著用繁體中文寫兩到三句話：先說是哪一兩個心智模型主導判斷，再說為什麼勝過其他候選，最後一句說明什麼情況下應該改變主意。總長不超過 120 字，不要使用條列或標題。',
   ].join('\n');
@@ -55,7 +54,7 @@ export async function consult(adviser, box) {
     out.textContent = clean(r.text);
     const n = Number(/採用[：:]\s*(\d+)/.exec(r.text)?.[1]) - 1;
     const x = list[n];
-    if (x && isLegal(sc.m.S, x.a)) {
+    if (x && sc.m.isLegal(x.a)) {
       box.append(h('div', { class: 'row tight' }, button(`採納：${x.title}`, () => adviser.accept(x), 'main small', 'check')));
       sc.board.suggest([sc.pad.pathOf(x.a)]);
     }

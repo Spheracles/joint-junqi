@@ -2,15 +2,17 @@
 import { ai } from './ai/client.js';
 import { BIOS } from './data/bios.js';
 import { $, ask, button, h, icon, put, toast } from './ui/dom.js';
-import { DeployScreen, PRESETS } from './ui/deploy.js';
+import { DeployScreen } from './ui/deploy.js';
 import { makeHero } from './ui/hero.js';
 import { resetView } from './ui/layout.js';
 import { Match } from './ui/match.js';
+import { mode } from './ui/mode.js';
 import { overviewPage } from './ui/overview.js';
 import { ORDER, openPerson, peoplePage } from './ui/people.js';
 import { PlayScreen } from './ui/play.js';
 import { ReplayScreen } from './ui/replay.js';
 import { cfgOf, drawSide, newSeed } from './ui/setup.js';
+import { SKINS } from './ui/skins.js';
 import { load } from './ui/store.js';
 import { SIDE_NAME } from './ui/tell.js';
 import { setTitle } from './ui/title.js';
@@ -64,12 +66,13 @@ const app = {
     return ask('放下目前的對局？', '目前這一局還沒結束，開新局會取代它。', '開新局', true);
   },
 
+  /** o.game 是遊戲模式；其餘欄位見 pve.js。 */
   async playPve(o) {
     if (!(await app.free())) return;
     const adviser = o.mode === 'adviser' ? o.adviser : null;
     const foe = BIOS[o.persona].name;
     const prepare = (side, deploy = null, next = o) => show((root) => new DeployScreen(root, {
-      side, deploy, adviser, title: adviser ? `與${BIOS[adviser].name}並肩，對上${foe}` : `對上${foe}`,
+      game: o.game, side, deploy, adviser, title: adviser ? `與${BIOS[adviser].name}並肩，對上${foe}` : `對上${foe}`,
       onBack: () => exit('pve'),
       onSwap: (mine) => prepare(1 - side, mine, { ...o, side: String(1 - side) }),
       onReady: (mine) => app.fight(o, side, mine, () => app.playPve(next)),
@@ -79,10 +82,10 @@ const app = {
 
   /** 跳過所有設定與佈陣，用現成的陣形直接開始。 */
   async quick() {
-    const o = quickSetup();
+    const o = { ...quickSetup(), game: mode() };
     if (!(await app.free())) return;
-    const mine = await ai.deploy({ ...(o.mode === 'adviser' ? { persona: o.adviser } : { style: PRESETS[0][1] }), seed: newSeed() });
     const side = drawSide(o.side);
+    const mine = await ai.deploy({ game: o.game, ...(o.mode === 'adviser' ? { persona: o.adviser } : { style: SKINS[o.game].presets(side)[0][1] }), seed: newSeed() });
     await app.fight(o, side, mine, () => app.quick());
     toast(`已用現成的陣形開局。想自己佈陣或改執${SIDE_NAME[1 - side]}，請從「人機對戰」開始`);
   },
@@ -91,11 +94,11 @@ const app = {
   async fight(o, side, mine, onAgain) {
     const adviser = o.mode === 'adviser' ? o.adviser : null;
     const seed = newSeed();
-    const theirs = await ai.deploy({ persona: o.persona, seed });
+    const theirs = await ai.deploy({ game: o.game, persona: o.persona, seed });
     const me = { type: 'human', name: '你' };
     const it = { type: 'ai', name: BIOS[o.persona].name, persona: o.persona, level: o.level };
     app.begin(new Match({
-      kind: adviser ? 'adviser' : 'pve', deploys: side ? [theirs, mine] : [mine, theirs], cfg: cfgOf(o), seats: side ? [it, me] : [me, it], seed,
+      kind: adviser ? 'adviser' : 'pve', deploys: side ? [theirs, mine] : [mine, theirs], cfg: cfgOf(o.game, o), seats: side ? [it, me] : [me, it], seed,
     }), { side, adviser: adviser && { persona: adviser, level: 'max' }, onAgain }, 'pve');
   },
 
@@ -121,11 +124,11 @@ const app = {
   async playHotseat(o) {
     if (!(await app.free())) return;
     const step = (side, first) => show((root) => new DeployScreen(root, {
-      side, title: `${side ? o.blue : o.red}佈陣`, ready: side ? '完成佈陣，開始對局' : '完成佈陣，交給藍軍',
+      game: o.game, side, title: `${side ? o.blue : o.red}佈陣`, ready: side ? '完成佈陣，開始對局' : '完成佈陣，交給藍軍',
       onBack: () => exit('pvp'),
       onReady: (d) => {
         if (!side) { app.handover(o.blue, () => step(1, d)); return; }
-        app.begin(new Match({ kind: 'hotseat', deploys: [first, d], cfg: cfgOf(o), seats: [{ type: 'human', name: o.red }, { type: 'human', name: o.blue }] }), { side: 0, onAgain: () => app.playHotseat(o) }, 'pvp');
+        app.begin(new Match({ kind: 'hotseat', deploys: [first, d], cfg: cfgOf(o.game, o), seats: [{ type: 'human', name: o.red }, { type: 'human', name: o.blue }] }), { side: 0, onAgain: () => app.playHotseat(o) }, 'pvp');
       },
     }), 'pvp');
     step(0);
@@ -144,9 +147,9 @@ const app = {
   async playExhibit(o) {
     if (!(await app.free())) return;
     const seed = newSeed();
-    const deploys = await Promise.all([ai.deploy({ persona: o.a, seed }), ai.deploy({ persona: o.b, seed: seed + 1 })]);
+    const deploys = await Promise.all([o.a, o.b].map((persona, k) => ai.deploy({ game: o.game, persona, seed: seed + k })));
     app.begin(new Match({
-      kind: 'exhibit', deploys, cfg: cfgOf(o), seed, seats: [o.a, o.b].map((id) => ({ type: 'ai', name: BIOS[id].name, persona: id, level: 'max' })),
+      kind: 'exhibit', deploys, cfg: cfgOf(o.game, o), seed, seats: [o.a, o.b].map((id) => ({ type: 'ai', name: BIOS[id].name, persona: id, level: 'max' })),
     }), { side: -1, view: 'all', onAgain: () => app.playExhibit(o) }, 'watch');
   },
 

@@ -1,26 +1,29 @@
 // 玩家用的情報與勝算：與 AI 使用同一套公開資訊推理。
 import { guesses } from '../core/belief.js';
-import { Brain, openingPrior, usePrior } from '../ai/brain.js';
-import { personaStyles } from '../ai/personas.js';
 import { ai } from '../ai/client.js';
+import { kitOf } from '../ai/kits.js';
 
-let loading = null;
-/** 請 Worker 先算好佈陣常識，避免畫面停頓。 */
-export function warm() {
-  loading ||= ai.prior().then(usePrior).catch(() => {});
-  return loading;
+const loading = {};
+/** 請 Worker 先算好這個玩法的佈陣常識，避免畫面停頓。 */
+export function warm(cfg) {
+  const kit = kitOf(cfg);
+  const { key } = kit.game;
+  loading[key] ||= ai.prior(key).then(kit.usePrior).catch(() => {});
+  return loading[key];
 }
 
 export class Odds {
-  constructor() {
-    this.brain = new Brain({ weights: { noise: 0 } }, 1);
+  /** @param {object} cfg 對局設定，決定是哪一種玩法 */
+  constructor(cfg) {
+    this.kit = kitOf(cfg);
+    this.brain = new this.kit.Brain({ weights: { noise: 0 } }, 1);
     this.key = '';
   }
 
   /** 敵棋身分的機率分布。 */
   probs(intel) {
     if (this.pi !== intel || this.pv !== intel.version) {
-      this.P = intel.probs(openingPrior(personaStyles()));
+      this.P = intel.probs(this.kit.prior());
       this.pi = intel;
       this.pv = intel.version;
     }

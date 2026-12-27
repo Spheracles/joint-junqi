@@ -5,6 +5,7 @@
 // 訊息以桌號推導的金鑰加密，並由發送者簽章。座位代號 tok 就是公鑰的指紋，別人無法冒名下棋。
 import { Mqtt } from './mqtt.js';
 import { RELAYS } from './relays.js';
+import { VERSION } from './version.js';
 
 const BEAT = 8000; // 多久報一次平安
 const GONE = 26000; // 多久沒有消息就視為離線
@@ -40,7 +41,7 @@ async function makeMe(saved = null) {
 /** 大廳看得到的內容：只有公開房間的基本資料，不含佈陣與棋譜。 */
 function listing(t) {
   if (t.priv || t.info?.priv) return null;
-  if (t.role === 'host') return { id: t.id, role: t.role, nick: t.nick, turn: t.turn, length: t.length, side: t.side };
+  if (t.role === 'host') return { id: t.id, role: t.role, nick: t.nick, cfg: t.cfg, side: t.side };
   return t.role === 'play' && !t.done ? { id: t.id, role: t.role, info: t.info, ply: t.ply } : null;
 }
 
@@ -53,8 +54,8 @@ class Channel {
     this.peers = new Map(); // 代號 → {n, v, t, seen, asked}
     this.left = new Map(); // 已經道別的代號 → 序號
     this.ready = (async () => {
-      this.key = await crypto.subtle.importKey('raw', await hash(`joint-junqi/1/key/${name}`), 'AES-GCM', false, ['encrypt', 'decrypt']);
-      const id = (await hash(`joint-junqi/1/topic/${name}`)).subarray(0, 12);
+      this.key = await crypto.subtle.importKey('raw', await hash(`joint-junqi/${VERSION}/key/${name}`), 'AES-GCM', false, ['encrypt', 'decrypt']);
+      const id = (await hash(`joint-junqi/${VERSION}/topic/${name}`)).subarray(0, 12);
       this.topic = `jq/${Array.from(id, (x) => x.toString(16).padStart(2, '0')).join('')}`;
     })();
   }
@@ -339,8 +340,8 @@ class Relay {
       this.telling = false;
       const all = new Map();
       for (const ch of this.channels()) for (const [label, x] of ch.peers) if (x.t) all.set(label, x.t);
-      const peers = [...all].map(([peer, t]) => ({ peer, kind: 'viewer', isMe: false, sameTab: false, presence: { v: 1, t } }));
-      if (this.table?.out) peers.push({ peer: this.me.label, kind: 'viewer', isMe: true, sameTab: true, presence: { v: 1, t: this.table.out } });
+      const peers = [...all].map(([peer, t]) => ({ peer, kind: 'viewer', isMe: false, sameTab: false, presence: { v: VERSION, t } }));
+      if (this.table?.out) peers.push({ peer: this.me.label, kind: 'viewer', isMe: true, sameTab: true, presence: { v: VERSION, t: this.table.out } });
       this.peerSubs.forEach((fn) => fn({ peers }));
     }, 10);
   }

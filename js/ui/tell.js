@@ -1,8 +1,5 @@
 // 把公開事件寫成文字紀錄。只使用觀看者當下看得到的身分，不會洩漏暗棋。
-
-import { FACILITIES, FACILITY_NAME, nameOf } from '../core/board.js';
-import { LOSE, NONE, RESULT_NAME, WIN, nameOfType } from '../core/pieces.js';
-import { WHY_NAME } from '../core/rules.js';
+import { LOSE, NONE, WIN } from '../core/pieces.js';
 
 export const SIDE_NAME = ['紅軍', '藍軍'];
 const REVEAL = {
@@ -12,8 +9,9 @@ const REVEAL = {
 
 /** 對局結束的一句話說明；name(side) 回傳該方的稱呼。 */
 export function verdictText(over, name = (k) => SIDE_NAME[k]) {
-  const win = over.w >= 0 ? name(over.w) : '';
-  const lose = over.w >= 0 ? name(1 - over.w) : '';
+  if (over.w < 0) return over.why === 'stuck' ? '雙方都沒有棋子可以行動，判為平手。' : '由裁判計分，雙方實力相當，判為平手。';
+  const win = name(over.w);
+  const lose = name(1 - over.w);
   return {
     flag: `${win}奪下敵方軍旗。`,
     bases: `${lose}的兵站、機場與錨點全部失守。`,
@@ -21,16 +19,23 @@ export function verdictText(over, name = (k) => SIDE_NAME[k]) {
     stuck: `${lose}已經沒有棋子可以行動。`,
     timeout: `${lose}累計違規兩次，失格判負。`,
     resign: `${lose}認輸。`,
-    judge: over.w < 0 ? '回合數已滿，雙方戰果相當，判為平手。' : `回合數已滿，裁判依戰果判${win}獲勝。`,
-  }[over.why] || WHY_NAME[over.why];
+    judge: `由裁判計分，${win}得分較高，判定獲勝。`,
+  }[over.why] || `${win}獲勝。`;
+}
+/** 單獨列出結果時用的說法：一定看得出是誰贏。 */
+export function resultText(over, name = (k) => SIDE_NAME[k]) {
+  const text = verdictText(over, name);
+  return over.w < 0 || text.includes(name(over.w)) ? text : `${name(over.w)}獲勝，${text}`;
 }
 
 /**
+ * @param {object} G 玩法
  * @param {{a:object, ev:Array, side:number}} act
  * @param {object} V0 行動前、觀看者視角的局面
  * @returns {{text:string, tone:string, cells:number[]}}
  */
-export function tell({ ev, side }, V0) {
+export function tell(G, { ev, side }, V0) {
+  const { FACILITIES, FACILITY_NAME, RESULT_NAME, nameOf, nameOfType } = G;
   const who = (id) => nameOfType(V0.T[id]);
   const parts = [];
   let tone = '';
@@ -53,7 +58,7 @@ export function tell({ ev, side }, V0) {
         parts.push(`${REVEAL[v.by] || '現形'}：${nameOfType(v.t)}`);
         break;
       case 'flagshow':
-        parts.push(`總司令陣亡，軍旗位置公開在 ${nameOf(v.cell)}`);
+        parts.push(`${nameOfType(G.T.CIC)}陣亡，軍旗位置公開在 ${nameOf(v.cell)}`);
         tone = 'big';
         break;
       case 'para':
@@ -77,7 +82,7 @@ export function tell({ ev, side }, V0) {
       }
       case 'viol': parts.push(`逾時未下命令，違規 ${v.n} 次`); tone = 'lose'; break;
       case 'over':
-        parts.push(`${v.w < 0 ? '平手' : `${SIDE_NAME[v.w]}獲勝`}：${verdictText(v)}`);
+        parts.push(resultText(v));
         tone = 'big';
         break;
       default:

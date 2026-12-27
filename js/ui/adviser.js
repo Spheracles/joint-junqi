@@ -1,9 +1,6 @@
-// 幕僚面板：依所選人物的五個心智模型評估局面，提出每個軍種的建議。
-import { isLegal } from '../core/rules.js';
-import { BRANCH_NAME } from '../core/pieces.js';
+// 幕僚面板：依所選人物的五個心智模型評估局面，提出建議；陸海空全域會分軍種各提幾個。
 import { ai } from '../ai/client.js';
-import { VOICES } from '../data/voices.js';
-import { BIOS } from '../data/bios.js';
+import { bioOf, voiceOf } from '../data/words.js';
 import { button, emblem, h, icon, put } from './dom.js';
 import { percent } from './cards.js';
 import { canConsult, consult } from './consult.js';
@@ -17,8 +14,9 @@ export class Adviser {
     this.sc = screen;
     this.id = who.persona;
     this.key = `adv-${screen.m.id}`;
-    this.bio = BIOS[this.id];
-    this.voice = VOICES[this.id];
+    this.G = screen.m.game;
+    this.bio = bioOf(this.G.key, this.id);
+    this.voice = voiceOf(this.G.key, this.id);
     this.data = null;
     this.line = h('p', { class: 'say', text: any(this.voice.staff) });
     this.body = h('div', { class: 'adv-body' });
@@ -27,7 +25,7 @@ export class Adviser {
         h('img', { src: `img/people/${this.id}.webp`, alt: this.bio.name, width: 72, height: 72 }),
         h('div', null, h('h3', { text: `幕僚　${this.bio.name}` }), this.line)),
       this.body);
-    ai.open({ key: this.key, persona: this.id, seed: screen.m.seed + 77, level: who.level || 'max' }).catch(() => {});
+    ai.open({ key: this.key, game: this.G.key, persona: this.id, seed: screen.m.seed + 77, level: who.level || 'max' }).catch(() => {});
   }
 
   say(kind) { this.line.textContent = any(this.voice[kind]); }
@@ -36,14 +34,16 @@ export class Adviser {
   async refresh() {
     const { sc } = this;
     if (!sc.commanding()) return;
-    const stamp = `${sc.m.log.length}`;
+    const n = sc.m.log.length;
+    const stamp = `${n}`;
     this.stamp = stamp;
     this.data = null;
     this.paint(true);
     try {
       const side = sc.side;
       const r = await ai.advise({ key: this.key, V: sc.m.view(side), intel: sc.m.its[side].toJSON(), foeP: sc.m.foeGuess(side) });
-      if (this.stamp !== stamp || sc.dead) return;
+      // 玩家可能不等建議就先走了；那時棋局已經不同，稍後會重新評估
+      if (this.stamp !== stamp || sc.m.log.length !== n || sc.dead) return;
       this.data = r;
       this.paint();
       if (r.best) sc.board.suggest([sc.pad.pathOf(r.best.a)]);
@@ -91,7 +91,7 @@ export class Adviser {
   }
 
   accept(x) {
-    if (!this.sc.commanding() || !isLegal(this.sc.m.S, x.a)) return;
+    if (!this.sc.commanding() || !this.sc.m.isLegal(x.a)) return;
     this.sc.pad.commit(x.a);
   }
 
@@ -106,7 +106,16 @@ export class Adviser {
       ],
       h('div', { class: 'row tight' },
         button('採納', () => this.accept(x), open ? 'main small' : 'small', 'check'),
-        button('標示', () => { sc.board.suggest([sc.pad.pathOf(x.a)]); sc.board.reveal(sc.pad.pathOf(x.a)); }, 'ghost small', 'target')));
+        button('標示', () => this.point(x), 'ghost small', 'target')));
+  }
+
+  /** 在棋盤上畫出這一步。 */
+  point(x) {
+    const { sc } = this;
+    if (!sc.m.isLegal(x.a)) return;
+    const path = sc.pad.pathOf(x.a);
+    sc.board.suggest([path]);
+    sc.board.reveal(path);
   }
 
   paint(busy = false) {
@@ -121,12 +130,14 @@ export class Adviser {
     if (r.relay) kids.push(h('p', { class: 'note small', text: '有兩名官兵同時出現好機會，可以選取通訊兵，動用戰場轉令。' }));
     if (best) kids.push(this.card(best, true, '首選'));
     else kids.push(h('p', { class: 'note', text: `${any(this.voice.quiet)}（建議結束回合）` }));
+    const { BRANCH_NAME } = this.G;
+    const arm = (b) => (BRANCH_NAME.length > 1 ? BRANCH_NAME[b] : '其他');
     for (const b of r.branches) {
       const list = b.list.filter((x) => !best || x.id !== best.id || x.title !== best.title);
       if (!b.open) continue;
       if (!list.length && best?.b === b.b) continue;
       kids.push(h('details', { class: 'more branch' },
-        h('summary', null, h('span', { text: best?.b === b.b ? `${BRANCH_NAME[b.b]}備案` : `${BRANCH_NAME[b.b]}建議` }), h('span', { class: 'muted small', text: list[0]?.title || '按兵不動' })),
+        h('summary', null, h('span', { text: `${arm(b.b)}${best?.b === b.b ? '備案' : '建議'}` }), h('span', { class: 'muted small', text: list[0]?.title || '按兵不動' })),
         list.length ? list.map((x) => this.card(x, true)) : h('p', { class: 'small', text: any(this.voice.quiet) })));
     }
     if (best) kids.push(this.mindBars(best));

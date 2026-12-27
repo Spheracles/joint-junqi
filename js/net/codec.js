@@ -1,7 +1,6 @@
-// 連線用的精簡棋譜。每位玩家只公布自己的行動，依自己的回合分段；
+// 連線用的精簡棋譜，兩種玩法共用；G 是玩法（見 core/games.js）。每位玩家只公布自己的行動，依自己的回合分段；
 // 「|」表示該回合正常結束，「!」表示逾時且沒有下過命令。
 // 一整局通常不到 2 KB，因此可以整份放在即時狀態裡：晚到的觀眾與斷線重連的玩家都能從頭重建。
-import { PER_SIDE } from '../core/pieces.js';
 
 const P64 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_';
 const cc = (n) => n.toString(36).padStart(2, '0');
@@ -19,22 +18,22 @@ function letterOf(a) {
   return LETTER[a.k];
 }
 
-export function encodeOrder(a, side) {
+export function encodeOrder(a, side, G) {
   const c = letterOf(a);
   let out = c;
   for (const f of FORM[c].slice(1)) {
     if (typeof f === 'object') continue;
-    out += f === 'p' || f === 'q' ? P64[a[f] - side * PER_SIDE] : cc(a[f]);
+    out += f === 'p' || f === 'q' ? P64[a[f] - side * G.PER_SIDE] : cc(a[f]);
   }
   return out;
 }
 
 const MARK = { end: '|', time: '!' };
 /** 段落陣列 → 文字。段落為 {acts, close}，close 是 null、'end' 或 'time'。 */
-export const encodeLog = (segs, side) => segs.map((g) => g.acts.map((a) => encodeOrder(a, side)).join('') + (MARK[g.close] || '')).join('');
+export const encodeLog = (segs, side, G) => segs.map((g) => g.acts.map((a) => encodeOrder(a, side, G)).join('') + (MARK[g.close] || '')).join('');
 
 /** 文字 → 段落陣列；看不懂的內容會停在該處，不會丟出例外。 */
-export function decodeLog(text, side) {
+export function decodeLog(text, side, G) {
   const segs = [];
   let cur = null;
   let i = 0;
@@ -56,12 +55,12 @@ export function decodeLog(text, side) {
       if (typeof f === 'object') Object.assign(a, f);
       else if (f === 'p' || f === 'q') {
         const n = P64.indexOf(str[i++] ?? '?');
-        bad ||= n < 0;
-        a[f] = n + side * PER_SIDE;
+        bad ||= !(n >= 0 && n < G.PER_SIDE);
+        a[f] = n + side * G.PER_SIDE;
       } else {
         const n = parseInt(str.slice(i, i + 2), 36);
         i += 2;
-        bad ||= !(n >= 0 && n < 289);
+        bad ||= !(n >= 0 && n < G.CELLS);
         a[f] = n;
       }
     }
