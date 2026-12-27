@@ -7,7 +7,7 @@ import { button, h, put, reduced, wait } from './dom.js';
 import { Match } from './match.js';
 import { mode, modeSwitch, onMode } from './mode.js';
 import { quickSetup } from './pve.js';
-import { load as stored } from './store.js';
+import { unfinished } from './saved.js';
 
 const START = { army: 14, theater: 40 }; // 從兩軍已經接觸的中盤開始
 
@@ -77,7 +77,7 @@ export function makeHero(app) {
       put(slot, show.board.el);
       play();
     }
-    const old = stored('current', null)?.rec;
+    const old = unfinished(game)?.rec;
     const o = quickSetup();
     words.textContent = GUIDES[game].INTRO.hero;
     const main = (name, fn) => button(name, fn, 'main big', 'play');

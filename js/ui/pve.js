@@ -4,7 +4,8 @@ import { button, h, put } from './dom.js';
 import { mode, modeSwitch, onMode } from './mode.js';
 import { ORDER, openPerson, picker, traits } from './people.js';
 import { LEVEL_TEXT, RULE_DEFAULTS, RULE_VALID, SIDES, cfgText, option, remember, remembered, ruleOptions } from './setup.js';
-import { drop, load } from './store.js';
+import { dropGame, unfinished } from './saved.js';
+import { load } from './store.js';
 
 const STYLES = {
   duel: ['親自對弈', '你獨自判斷局勢，與一位 AI 人物正面交手。'],
@@ -66,11 +67,11 @@ export function pvePage(root, app) {
   }
 
   function paintResume() {
-    const cur = load('current', null);
-    const ok = cur?.rec?.log && cur.rec.kind !== 'hotseat' && !app.busy();
+    const cur = unfinished(mode());
+    const ok = cur && cur.rec.kind !== 'hotseat' && !app.busy();
     put(resume, ok && h('div', { class: 'resume' },
       h('p', null, leftover(cur.rec)),
-      button('繼續對局', () => app.resume(), 'main'), button('放棄這一局', () => { drop('current'); paintResume(); }, 'ghost')));
+      button('繼續對局', () => app.resume(), 'main'), button('放棄這一局', () => { dropGame(mode()); paintResume(); }, 'ghost')));
   }
 
   put(root,
@@ -84,9 +85,9 @@ export function pvePage(root, app) {
             option('對手棋力', LEVEL_TEXT, o.level, (v) => choose('level', v)),
             ruleOptions(o, keep)))),
       brief, h('div', { class: 'quickgo' }, quick, button('前往佈陣', start, 'main'))));
-  paint();
-  paintResume();
-  onMode(paint);
+  const all = () => { paint(); paintResume(); };
+  all();
+  onMode(all);
   return {
     enter(opts) {
       if (opts?.mode) o.mode = opts.mode;
@@ -97,8 +98,7 @@ export function pvePage(root, app) {
         } else o.persona = opts.persona;
         keep();
       }
-      paint();
-      paintResume();
+      all();
     },
   };
 }

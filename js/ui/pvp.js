@@ -1,9 +1,9 @@
 // 玩家對戰：線上大廳與同機對戰。
 import { button, h, put } from './dom.js';
-import { mode, modeSwitch } from './mode.js';
+import { mode, modeSwitch, onMode } from './mode.js';
 import { leftover } from './pve.js';
 import { RULE_DEFAULTS, RULE_VALID, remember, remembered, ruleOptions } from './setup.js';
-import { load } from './store.js';
+import { unfinished } from './saved.js';
 import { lobbyPanel } from '../net/lobby-ui.js';
 
 const tidy = (s, fallback) => s.replace(/\s+/g, ' ').trim().slice(0, 12) || fallback;
@@ -14,8 +14,8 @@ export function pvpPage(root, app) {
     h('input', { type: 'text', maxlength: 12, value: o[key], autocomplete: 'off', oninput: (e) => { o[key] = e.target.value; } }));
   const resume = h('div');
   const paint = () => {
-    const cur = load('current', null);
-    put(resume, cur?.rec?.log && cur.rec.kind === 'hotseat' && !app.busy() && h('div', { class: 'resume' },
+    const cur = unfinished(mode());
+    put(resume, cur?.rec.kind === 'hotseat' && !app.busy() && h('div', { class: 'resume' },
       h('p', null, leftover(cur.rec)), button('繼續對局', () => app.resume(), 'main')));
   };
   const online = lobbyPanel(app);
@@ -35,5 +35,6 @@ export function pvpPage(root, app) {
           app.playHotseat({ ...o, game: mode() });
         }, 'main big', 'users'))));
   paint();
+  onMode(paint);
   return { enter(opts) { paint(); online.enter(opts?.invite); } };
 }

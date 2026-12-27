@@ -1,19 +1,20 @@
 // 入口：分頁路由與對局流程。
 import { ai } from './ai/client.js';
+import { gameOf } from './core/games.js';
 import { BIOS } from './data/bios.js';
 import { $, ask, button, h, icon, put, toast } from './ui/dom.js';
 import { DeployScreen } from './ui/deploy.js';
 import { makeHero } from './ui/hero.js';
 import { resetView } from './ui/layout.js';
 import { Match } from './ui/match.js';
-import { mode } from './ui/mode.js';
+import { mode, setMode } from './ui/mode.js';
 import { overviewPage } from './ui/overview.js';
 import { ORDER, openPerson, peoplePage } from './ui/people.js';
 import { PlayScreen } from './ui/play.js';
 import { ReplayScreen } from './ui/replay.js';
+import { lastGame, unfinished } from './ui/saved.js';
 import { cfgOf, drawSide, newSeed } from './ui/setup.js';
 import { SKINS } from './ui/skins.js';
-import { load } from './ui/store.js';
 import { SIDE_NAME } from './ui/tell.js';
 import { setTitle } from './ui/title.js';
 import { pvePage, quickSetup } from './ui/pve.js';
@@ -109,8 +110,8 @@ const app = {
   },
 
   async resume() {
-    const cur = load('current', null);
-    if (!cur?.rec || !(await app.free())) return;
+    const cur = unfinished(mode());
+    if (!cur || !(await app.free())) return;
     try {
       const m = Match.fromRecord(cur.rec);
       m.seek(m.script.length);
@@ -182,9 +183,13 @@ function route() {
   const page = key in make ? key : 'overview';
   if (page === 'match' && !screen) {
     // 對局中重新整理：回到能夠繼續那一局的分頁
-    const cur = load('current', null);
+    const cur = lastGame();
     app.online.back = true;
-    location.replace(`#${app.online.saved() ? 'pvp' : cur?.rec ? (cur.rec.kind === 'hotseat' ? 'pvp' : 'pve') : 'overview'}`);
+    if (app.online.saved()) location.replace('#pvp');
+    else if (cur) {
+      setMode(gameOf(cur.rec.cfg).key);
+      location.replace(cur.rec.kind === 'hotseat' ? '#pvp' : '#pve');
+    } else location.replace('#overview');
     return;
   }
   const root = $(`#v-${page}`);

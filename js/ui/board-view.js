@@ -9,6 +9,7 @@ import { emblem, h, icon, put, reduced, s, wait } from './dom.js';
 const COMFORT = 44; // 手指好按的大小
 const EDGE = 0.56; // 座標條的寬度，以 --c 為單位（與 board.css 一致）
 const RIM = EDGE + 0.06; // 棋盤加上座標條與邊緣的餘裕
+let made = 0;
 
 export class BoardView {
   /**
@@ -27,6 +28,7 @@ export class BoardView {
     const { FACILITIES = [], NODES = [], PIECE_MAX, ROUTES = [], cellOf } = this.G;
     this.onTap = onTap;
     this.way = way;
+    this.tip = `tip-${++made}`; // 每個棋盤用自己的箭頭；共用的話，藏起來的那一頁會讓箭頭消失
     this.zoom = 1;
     this.c = 40;
     this.faces = new Array(PIECE_MAX).fill('');
@@ -60,9 +62,9 @@ export class BoardView {
       this.zones, this.last, this.hints, this.hover, this.army,
       h('div', { class: 'bv-sites' }, this.sites),
       s('svg', { class: 'bv-svg over', viewBox, 'aria-hidden': 'true' },
-        s('defs', null, ['tip-hint'].map((id) => s('marker', {
-          id, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse',
-        }, s('path', { d: 'M0 .8L9 5 0 9.200z', class: id })))),
+        s('defs', null, s('marker', {
+          id: this.tip, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse',
+        }, s('path', { d: 'M0 .8L9 5 0 9.200z', class: 'tip-hint' }))),
         this.shots, this.arrows),
       this.fxLayer);
     const { xs, ys } = B.ways[way];
@@ -123,7 +125,8 @@ export class BoardView {
 
   apply() {
     this.c = this.base * this.zoom;
-    this.el.style.setProperty('--c', `${this.c.toFixed(2)}px`);
+    const size = `${this.c.toFixed(2)}px`;
+    if (size !== this.el.style.getPropertyValue('--c')) this.settle(() => this.el.style.setProperty('--c', size));
     this.el.classList.toggle('zoomed', this.zoom > 1.02);
     this.el.classList.toggle('tiny', this.c < 27);
     this.land.sizes = `${Math.round(this.c * this.B.w)}px`; // 放大後自動換成較細緻的地圖
@@ -158,14 +161,21 @@ export class BoardView {
     const [x, y] = this.focus();
     const middle = this.cellOn(x - EDGE, y);
     this.way = way;
-    this.el.classList.add('still');
-    this.map.querySelectorAll('.at').forEach((el) => this.at(el, el.cell));
-    this.map.querySelectorAll('polyline, circle').forEach((el) => this.plot(el));
+    this.settle(() => {
+      this.map.querySelectorAll('.at').forEach((el) => this.at(el, el.cell));
+      this.map.querySelectorAll('polyline, circle').forEach((el) => this.plot(el));
+    });
     this.paintNames();
     this.flipFace();
     if (this.zoom > 1.02) this.zoomTo(this.zoom, middle);
     this.spin();
-    this.map.getBoundingClientRect(); // 先讓新位置生效，棋子才不會一枚枚滑過去
+  }
+
+  /** 改變大小或方向時，棋子直接到新的位置，不要一枚枚滑過去。 */
+  settle(fn) {
+    this.el.classList.add('still');
+    fn();
+    this.map.getBoundingClientRect(); // 先讓新位置生效，再恢復移動的動畫
     this.el.classList.remove('still');
   }
 
@@ -211,7 +221,7 @@ export class BoardView {
 
   /** 手機用的單一縮放鍵：在全圖與好按的大小之間切換。 */
   toggleButton() {
-    this.zoomBtn = h('button', { type: 'button', class: 'iconbtn zoom1', onclick: () => (this.zoom > 1.02 ? this.fit() : this.zoomTo(COMFORT / this.base)) });
+    this.zoomBtn = h('button', { type: 'button', class: 'iconbtn zoom1', onclick: () => (this.zoom > 1.02 ? this.fit() : this.zoomTo(Math.max(1.5, COMFORT / this.base))) });
     this.zoomFace();
     return this.zoomBtn;
   }
@@ -396,7 +406,7 @@ export class BoardView {
   suggest(paths) {
     this.arrows.replaceChildren();
     for (const p of paths) {
-      if (p.length > 1) this.arrows.append(this.line(p, 'casing', null, true), this.line(p, 'hint', 'tip-hint', true));
+      if (p.length > 1) this.arrows.append(this.line(p, 'casing', null, true), this.line(p, 'hint', this.tip, true));
       else this.arrows.append(this.ring(p[0], 'casing', 50), this.ring(p[0], 'hint', 50));
     }
   }

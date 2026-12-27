@@ -14,7 +14,8 @@ import { tile } from './cards.js';
 import { ask, button, choice, dialog, h, icon, put, s, toast, wait } from './dom.js';
 import { roundsOf } from './match.js';
 import { skinOf } from './skins.js';
-import { addRecord, drop, save, setSetting, settings } from './store.js';
+import { dropGame, keepGame } from './saved.js';
+import { addRecord, setSetting, settings } from './store.js';
 import * as sound from './sound.js';
 
 const any = (list) => list[Math.floor(Math.random() * list.length)];
@@ -37,6 +38,7 @@ export class PlayScreen {
     this.skin = skinOf(match.cfg);
     this.o = o;
     this.kind = match.kind;
+    this.local = ['pve', 'adviser', 'hotseat'].includes(match.kind); // 中途離開後可以接著下的對局
     this.hot = match.kind === 'hotseat';
     this.exhibit = match.kind === 'exhibit' || match.kind === 'replay'; // 全程旁觀，附播放控制
     this.side = this.hot ? 0 : o.side;
@@ -481,9 +483,7 @@ export class PlayScreen {
 
   // ── 結束與離開 ──
   keep() {
-    if (['pve', 'adviser', 'hotseat'].includes(this.kind) && !this.m.over) {
-      save('current', { rec: this.m.toRecord(), side: this.side, adviser: this.o.adviser || null });
-    }
+    if (this.local && !this.m.over) keepGame(this.m.game.key, { rec: this.m.toRecord(), side: this.side, adviser: this.o.adviser || null });
   }
 
   finish() {
@@ -491,7 +491,7 @@ export class PlayScreen {
     this.done = true;
     const { m } = this;
     const { over } = m;
-    drop('current');
+    if (this.local) dropGame(m.game.key);
     if (this.kind !== 'replay') addRecord(m.toRecord());
     this.o.link?.ended();
     this.eye = 'all';
