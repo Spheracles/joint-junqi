@@ -11,7 +11,7 @@
 .split { display: none; }
 .btn.dark { color: #fff; }
 .btn.ghost.dark:hover:not(:disabled) { background: #ffffff1f; }
-@media (hover: none) { .btn.ghost.dark:hover:not(:disabled, :active) { background: transparent; } }
+@media (hover: none) { .btn.ghost.dark:hover:not(:disabled, :active) { background: transparent; border-color: transparent; } }
 .flip { gap: 7px; white-space: nowrap; }
 .flip path { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .flip rect { transition: fill .3s; }

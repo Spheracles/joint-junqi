@@ -126,7 +126,7 @@ input:focus, textarea:focus, select:focus { outline: 3px solid color-mix(in srgb
 .dlg-h h2 { font-size: 30px; }
 .dlg-b { padding: 4px 24px 24px; overflow: auto; }
 #toast {
-  position: fixed; left: 50%; bottom: 86px; z-index: 90; max-width: min(92vw, 520px); padding: 11px 20px; border-radius: 12px; background: var(--deep); color: #fff; font-weight: 500;
+  position: fixed; left: 50%; width: max-content; bottom: 86px; z-index: 90; max-width: min(92vw, 520px); padding: 11px 20px; border-radius: 12px; background: var(--deep); color: #fff; font-weight: 500;
   opacity: 0; translate: -50% 12px; pointer-events: none; transition: opacity .2s, translate .2s;
 }
 #toast.on { opacity: 1; translate: -50% 0; }

@@ -156,7 +156,7 @@ export function toast(text) {
   el.textContent = text;
   el.classList.add('on');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('on'), 2600);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 2200 + text.length * 50); // 字多就停久一點
 }
 
 export const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
