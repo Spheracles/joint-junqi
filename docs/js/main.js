@@ -1,0 +1,183 @@
+// 入口：分頁路由與對局流程。
+import { ai } from './ai/client.js';
+import { BIOS } from './data/bios.js';
+import { $, ask, button, h, icon, put, toast } from './ui/dom.js';
+import { DeployScreen } from './ui/deploy.js';
+import { makeHero } from './ui/hero.js';
+import { Match } from './ui/match.js';
+import { overviewPage } from './ui/overview.js';
+import { ORDER, openPerson, peoplePage } from './ui/people.js';
+import { PlayScreen } from './ui/play.js';
+import { ReplayScreen } from './ui/replay.js';
+import { cfgOf, drawSide, newSeed } from './ui/setup.js';
+import { load } from './ui/store.js';
+import { pvePage } from './ui/pve.js';
+import { pvpPage } from './ui/pvp.js';
+import { resultOf, watchPage } from './ui/watch.js';
+import { Online } from './net/online.js';
+
+const NAV = [['overview', '遊戲概覽', 'book'], ['pve', '人機對戰', 'target'], ['pvp', '玩家對戰', 'users'], ['watch', '觀戰模式', 'eye'], ['people', '人物介紹', 'flag']];
+const stage = $('#v-match');
+const liveLink = $('.live-link');
+const pages = {};
+let screen = null; // 目前的佈陣、對局或重播畫面
+let home = 'pve'; // 對局結束後回到哪一頁
+let pending = null; // 前往分頁時附帶的選項
+
+function go(page, opts = null) {
+  pending = opts;
+  if (location.hash === `#${page}`) route();
+  else location.hash = page;
+}
+
+/** 換上新的對局畫面；舊的會先收掉。 */
+function show(make, back) {
+  screen?.destroy();
+  if (back) home = back;
+  put(stage);
+  screen = { destroy() {} }; // 先佔位，讓路由知道對局分頁有內容
+  go('match');
+  screen = make(stage);
+}
+function exit(page) {
+  screen?.destroy();
+  screen = null;
+  put(stage);
+  go(page || home);
+}
+
+const app = {
+  go,
+  exit,
+  show,
+  busy: () => !!screen && !screen.done && !!screen.m,
+
+  /** 正在對局時，開新局前先確認。 */
+  async free() {
+    if (app.online.phase === 'host' || app.online.phase === 'join') app.online.cancel();
+    if (!screen?.m || screen.m.over || screen.side < 0 || screen.dead) return true;
+    return ask('放下目前的對局？', '目前這一局還沒結束，開新局會取代它。', '開新局', true);
+  },
+
+  async playPve(o) {
+    if (!(await app.free())) return;
+    const side = drawSide(o.side);
+    const adviser = o.mode === 'adviser' ? o.adviser : null;
+    const foe = BIOS[o.persona].name;
+    show((root) => new DeployScreen(root, {
+      side, adviser, title: adviser ? `與${BIOS[adviser].name}並肩，對上${foe}` : `對上${foe}`,
+      onBack: () => exit('pve'),
+      onReady: async (mine) => {
+        const seed = newSeed();
+        const theirs = await ai.deploy({ persona: o.persona, seed });
+        const me = { type: 'human', name: '你' };
+        const it = { type: 'ai', name: foe, persona: o.persona, level: o.level };
+        app.begin(new Match({
+          kind: adviser ? 'adviser' : 'pve', deploys: side ? [theirs, mine] : [mine, theirs], cfg: cfgOf(o), seats: side ? [it, me] : [me, it], seed,
+        }), { side, adviser: adviser && { persona: adviser, level: 'max' }, onAgain: () => app.playPve(o) }, 'pve');
+      },
+    }), 'pve');
+  },
+
+  /** 開始（或繼續）一場本機對局。 */
+  begin(match, o, back) {
+    show((root) => new PlayScreen(root, match, { onExit: () => exit(), ...o }), back);
+    screen.start();
+  },
+
+  async resume() {
+    const cur = load('current', null);
+    if (!cur?.rec || !(await app.free())) return;
+    try {
+      const m = Match.fromRecord(cur.rec);
+      m.seek(m.script.length);
+      app.begin(m, { side: cur.side, adviser: cur.adviser }, cur.rec.kind === 'hotseat' ? 'pvp' : 'pve');
+    } catch (e) {
+      console.error(e);
+      toast('這份存檔無法讀取');
+    }
+  },
+
+  async playHotseat(o) {
+    if (!(await app.free())) return;
+    const step = (side, first) => show((root) => new DeployScreen(root, {
+      side, title: `${side ? o.blue : o.red}佈陣`, ready: side ? '完成佈陣，開始對局' : '完成佈陣，交給藍軍',
+      onBack: () => exit('pvp'),
+      onReady: (d) => {
+        if (!side) { app.handover(o.blue, () => step(1, d)); return; }
+        app.begin(new Match({ kind: 'hotseat', deploys: [first, d], cfg: cfgOf(o), seats: [{ type: 'human', name: o.red }, { type: 'human', name: o.blue }] }), { side: 0, onAgain: () => app.playHotseat(o) }, 'pvp');
+      },
+    }), 'pvp');
+    step(0);
+  },
+
+  /** 佈陣交接時遮住畫面。 */
+  handover(name, next) {
+    show((root) => {
+      const el = h('div', { class: 'veil s1', style: { position: 'relative', 'min-height': '70dvh', 'border-radius': 0 } },
+        h('h2', { text: `請把裝置交給${name}` }), h('p', { text: '紅軍已經佈陣完成。按下按鈕後，畫面會顯示藍軍的陣形。' }), button(`我是${name}，開始佈陣`, next, 'main big'));
+      put(root, el);
+      return { destroy: () => el.remove() };
+    });
+  },
+
+  async playExhibit(o) {
+    if (!(await app.free())) return;
+    const seed = newSeed();
+    const deploys = await Promise.all([ai.deploy({ persona: o.a, seed }), ai.deploy({ persona: o.b, seed: seed + 1 })]);
+    app.begin(new Match({
+      kind: 'exhibit', deploys, cfg: cfgOf(o), seed, seats: [o.a, o.b].map((id) => ({ type: 'ai', name: BIOS[id].name, persona: id, level: 'max' })),
+    }), { side: -1, view: 'all', onAgain: () => app.playExhibit(o) }, 'watch');
+  },
+
+  async playRecord(r) {
+    if (!(await app.free())) return;
+    try {
+      const m = Match.fromRecord(r, 'replay');
+      show((root) => new ReplayScreen(root, m, { onExit: () => exit(), result: resultOf(r) }), 'watch');
+      screen.start();
+    } catch (e) {
+      console.error(e);
+      toast('這份棋譜無法讀取');
+      exit('watch');
+    }
+  },
+};
+app.online = new Online(app);
+
+const make = {
+  overview: (root) => overviewPage(root, go, makeHero(go)),
+  pve: (root) => pvePage(root, app),
+  pvp: (root) => pvpPage(root, app),
+  watch: (root) => watchPage(root, app),
+  people: (root) => peoplePage(root, go),
+  match: () => null,
+};
+
+function route() {
+  const [key, sub] = location.hash.slice(1).split('-');
+  const page = key in make ? key : 'overview';
+  if (page === 'match' && !screen) {
+    // 對局中重新整理：回到能夠繼續那一局的分頁
+    const cur = load('current', null);
+    location.replace(`#${app.online.saved() ? 'pvp' : cur?.rec ? (cur.rec.kind === 'hotseat' ? 'pvp' : 'pve') : 'overview'}`);
+    return;
+  }
+  const root = $(`#v-${page}`);
+  if (!(page in pages)) pages[page] = make[page](root) || {};
+  document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v === root));
+  document.querySelectorAll('.nav a').forEach((a) => (a.hash === `#${page}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  document.body.classList.toggle('playing', page === 'match');
+  liveLink.hidden = page === 'match' || !screen;
+  const opts = pending;
+  pending = null;
+  pages[page].enter?.(opts);
+  if (page === 'overview' && sub) pages.overview.show?.(sub, true);
+  else scrollTo(0, 0);
+  if (page === 'people' && ORDER.includes(sub)) openPerson(sub, go);
+  document.title = page === 'overview' || page === 'match' ? '聯合軍棋' : `${NAV.find((x) => x[0] === page)[1]}｜聯合軍棋`;
+}
+
+put($('.nav'), NAV.map(([k, name, ic]) => h('a', { href: `#${k}` }, icon(ic, 22), name)));
+addEventListener('hashchange', route);
+route();

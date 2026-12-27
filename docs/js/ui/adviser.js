@@ -1,0 +1,156 @@
+// 幕僚面板：依所選人物的五個心智模型評估局面，提出每個軍種的建議。
+import { isLegal } from '../core/rules.js';
+import { BRANCH_NAME } from '../core/pieces.js';
+import { ai } from '../ai/client.js';
+import { VOICES } from '../data/voices.js';
+import { BIOS } from '../data/bios.js';
+import { button, emblem, h, icon, put } from './dom.js';
+import { percent } from './cards.js';
+import { canConsult, consult } from './consult.js';
+
+const RISK = { low: '風險低', mid: '風險中等', high: '風險高' };
+const any = (list) => list[Math.floor(Math.random() * list.length)];
+
+export class Adviser {
+  /** @param {PlayScreen} screen @param {{persona:string, level:string}} who */
+  constructor(screen, who) {
+    this.sc = screen;
+    this.id = who.persona;
+    this.key = `adv-${screen.m.id}`;
+    this.bio = BIOS[this.id];
+    this.voice = VOICES[this.id];
+    this.data = null;
+    this.line = h('p', { class: 'say', text: any(this.voice.staff) });
+    this.body = h('div', { class: 'adv-body' });
+    this.el = h('div', { class: 'adv' },
+      h('div', { class: 'adv-h' },
+        h('img', { src: `img/people/${this.id}.webp`, alt: this.bio.name, width: 72, height: 72 }),
+        h('div', null, h('h3', { text: `幕僚　${this.bio.name}` }), this.line)),
+      this.body);
+    ai.open({ key: this.key, persona: this.id, seed: screen.m.seed + 77, level: who.level || 'max' }).catch(() => {});
+  }
+
+  say(kind) { this.line.textContent = any(this.voice[kind]); }
+
+  /** 重新評估目前局面。 */
+  async refresh() {
+    const { sc } = this;
+    if (!sc.commanding()) return;
+    const stamp = `${sc.m.log.length}`;
+    this.stamp = stamp;
+    this.data = null;
+    this.paint(true);
+    try {
+      const side = sc.side;
+      const r = await ai.advise({ key: this.key, V: sc.m.view(side), intel: sc.m.its[side].toJSON(), foeP: sc.m.foeGuess(side) });
+      if (this.stamp !== stamp || sc.dead) return;
+      this.data = r;
+      this.paint();
+      if (r.best) sc.board.suggest([sc.pad.pathOf(r.best.a)]);
+    } catch (e) {
+      console.error('幕僚推算沒有完成', e);
+      if (this.stamp !== stamp) return;
+      this.hold(false);
+      put(this.body, h('p', { class: 'note', text: '這次推算沒有完成，可以先自行下令，下一道命令後會重新評估。' }));
+    }
+  }
+
+  /** 輪到對手時收起舊建議，避免照著過期的局面下令。 */
+  rest() {
+    this.stamp = '';
+    this.data = null;
+    this.hold(!this.sc.m.over);
+    put(this.body, h('p', { class: 'small muted', text: this.sc.m.over ? '對局已結束。' : `等對手下完，${this.bio.name}會依新的局面重新評估。` }));
+  }
+
+  /** 等待期間先保留面板高度，避免捲動位置跟著跳動。 */
+  hold(on) { this.body.style.minHeight = on ? `${this.body.offsetHeight}px` : ''; }
+
+  /** 只問一枚棋子。 */
+  async ask(id) {
+    const { sc } = this;
+    const side = sc.side;
+    put(sc.ctx, h('p', { class: 'note', text: `${this.bio.name}正在衡量這枚棋子的走法。` }));
+    const n = sc.m.log.length;
+    const r = await ai.advise({ key: this.key, V: sc.m.view(side), intel: sc.m.its[side].toJSON(), foeP: sc.m.foeGuess(side), only: id }).catch(() => null);
+    if (!r || sc.m.log.length !== n || sc.dead) return;
+    put(sc.ctx, h('div', { class: 'ctx-in' },
+      h('h3', { text: r.piece.length ? `${this.bio.name}的看法` : '這枚棋子暫時不必動' }),
+      !r.piece.length && h('p', { class: 'small', text: any(this.voice.quiet) }),
+      r.piece.map((x) => this.card(x, true)),
+      button('返回', () => sc.pad.draw(), 'ghost small')));
+    if (r.piece[0]) sc.board.suggest([sc.pad.pathOf(r.piece[0].a)]);
+  }
+
+  /** 判斷玩家的行動是否與建議一致，並作出回應。 */
+  react(a) {
+    if (!this.data || a.k === 'end' || a.k === 'time' || a.k === 'relay') return;
+    const same = (x) => x && x.a.k === a.k && x.a.p === a.p && x.a.to === a.to && (x.a.tg ?? -1) === (a.tg ?? -1);
+    const hit = same(this.data.best) || this.data.branches.some((b) => b.list.some(same));
+    this.say(hit ? 'follow' : 'ignore');
+  }
+
+  accept(x) {
+    if (!this.sc.commanding() || !isLegal(this.sc.m.S, x.a)) return;
+    this.sc.pad.commit(x.a);
+  }
+
+  card(x, open, badge = null) {
+    const { sc } = this;
+    return h('article', { class: `sug ${x.risk}` },
+      h('header', null, emblem(x.b, 18), h('h4', { text: x.title }), badge && h('span', { class: 'tag best', text: badge })),
+      open && [
+        h('p', { class: 'say', text: x.line }),
+        h('p', { class: 'small' }, h('strong', { text: `${x.modelName}　` }), x.facts.join('')),
+        h('p', { class: 'small tail' }, h('span', { class: `tag ${x.risk}`, text: RISK[x.risk] }), ` ${x.tail}`),
+      ],
+      h('div', { class: 'row tight' },
+        button('採納', () => this.accept(x), open ? 'main small' : 'small', 'check'),
+        button('標示', () => { sc.board.suggest([sc.pad.pathOf(x.a)]); sc.board.reveal(sc.pad.pathOf(x.a)); }, 'ghost small', 'target')));
+  }
+
+  paint(busy = false) {
+    this.hold(busy);
+    if (busy) {
+      put(this.body, h('p', { class: 'thinking' }, h('i'), `${this.bio.name}正在推演局面`));
+      return;
+    }
+    const r = this.data;
+    const best = r.best;
+    const kids = [h('p', { class: 'small', text: r.say })];
+    if (r.relay) kids.push(h('p', { class: 'note small', text: '有兩名官兵同時出現好機會，可以選取通訊兵，動用戰場轉令。' }));
+    if (best) kids.push(this.card(best, true, '首選'));
+    else kids.push(h('p', { class: 'note', text: `${any(this.voice.quiet)}（建議結束回合）` }));
+    for (const b of r.branches) {
+      const list = b.list.filter((x) => !best || x.id !== best.id || x.title !== best.title);
+      if (!b.open) continue;
+      if (!list.length && best?.b === b.b) continue;
+      kids.push(h('details', { class: 'more branch' },
+        h('summary', null, h('span', { text: best?.b === b.b ? `${BRANCH_NAME[b.b]}備案` : `${BRANCH_NAME[b.b]}建議` }), h('span', { class: 'muted small', text: list[0]?.title || '按兵不動' })),
+        list.length ? list.map((x) => this.card(x, true)) : h('p', { class: 'small', text: any(this.voice.quiet) })));
+    }
+    if (best) kids.push(this.mindBars(best));
+    if (r.rolls) kids.push(h('p', { class: 'small muted', text: `首選經過 ${r.rolls} 次往後推演比較；推演時的敵棋身分依公開情報隨機假設。` }));
+    const deep = h('div', { class: 'deep' });
+    kids.push(deep);
+    put(this.body, kids);
+    canConsult().then((ok) => {
+      if (!ok || this.data !== r) return;
+      put(deep, button('深度問策（使用你的 Claude 額度）', () => consult(this, deep), 'small', 'spark'));
+    });
+  }
+
+  /** 五個心智模型對首選的貢獻。 */
+  mindBars(x) {
+    const top = Math.max(1, ...x.minds.map(Math.abs));
+    return h('details', { class: 'more' },
+      h('summary', { text: '五個心智模型怎麼看這一步' }),
+      h('ul', { class: 'bars minds' }, this.bio.models.map(([name, gist], i) => h('li', { title: gist, class: i === x.model ? 'on' : null },
+        h('span', { text: name }),
+        h('i', { class: x.minds[i] < 0 ? 'neg' : null, style: { '--p': Math.max(0.02, Math.abs(x.minds[i] || 0) / top) } }),
+        h('b', { class: 'num', text: x.minds[i] > 0 ? `+${x.minds[i]}` : `${x.minds[i] || 0}` })))),
+      x.odds && h('p', { class: 'small muted', text: `推算勝率 ${percent(x.odds[0])}。` }));
+  }
+
+  destroy() { ai.close(this.key).catch(() => {}); }
+}

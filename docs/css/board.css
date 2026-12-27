@@ -1,0 +1,98 @@
+/* 棋盤：所有尺寸都以一格的寬度 --c 推算，縮放時整體等比。 */
+.bv { --c: 40px; --move: 280ms; position: relative; width: 100%; height: 100%; }
+.bv-port { position: absolute; inset: 0; overflow: auto; display: grid; place-content: safe center; overscroll-behavior: contain; touch-action: pan-x pan-y; scrollbar-width: none; border-radius: 12px; }
+.bv-port::-webkit-scrollbar { display: none; }
+.bv-stage { display: grid; grid-template-columns: calc(var(--c) * .56) calc(var(--c) * 17); grid-template-rows: calc(var(--c) * 17) calc(var(--c) * .56); }
+.bv-rows, .bv-cols { display: grid; color: #cfe3e3; background: var(--deep); font-size: calc(var(--c) * .29); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.bv-rows { position: sticky; left: 0; z-index: 6; grid-template-rows: repeat(17, 1fr); place-items: center; border-radius: 10px 0 0 0; }
+.bv-cols { position: sticky; bottom: 0; z-index: 6; grid-template-columns: repeat(17, 1fr); place-items: center; border-radius: 0 0 10px 0; }
+.bv-corner { position: sticky; left: 0; bottom: 0; z-index: 7; background: var(--deep); border-radius: 0 0 0 10px; }
+.bv-map { position: relative; overflow: hidden; border-radius: 0 10px 0 0; background: #6d9145; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.choosing .bv-map { cursor: pointer; }
+.bv-img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.bv-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.bv-svg.under { z-index: 1; }
+.bv-svg.over { z-index: 5; }
+.bv-zones, .bv-last, .bv-hints, .bv-army, .bv-sites, .bv-fx { position: absolute; inset: 0; pointer-events: none; }
+.bv-last { z-index: 4; }
+.bv-army { z-index: 2; }
+.bv-sites { z-index: 3; }
+.bv-hints { z-index: 4; }
+.bv-fx { z-index: 6; }
+
+/* 航線 */
+.routes { opacity: .5; transition: opacity .2s; }
+.routes.on { opacity: 1; }
+.routes polyline { fill: none; stroke-linejoin: round; }
+.routes .casing { stroke: #0a2f3a66; stroke-width: 10; }
+.routes .line { stroke: #fff; stroke-width: 4.5; }
+.routes .line.r0 { stroke: #ffe27a; }
+.routes circle { fill: #fff; stroke: #0a2f3a88; stroke-width: 4; }
+.routes.on circle { r: 14px; }
+
+/* 位置類元素 */
+.pc, .hl, .site, .zone, .burst { position: absolute; left: 0; top: 0; width: var(--c); height: var(--c); transform: translate(calc(var(--c) * var(--x)), calc(var(--c) * var(--y))); }
+
+/* 棋子：陸軍方牌、海軍船底、空軍拱頂，剪影就能分軍種 */
+.pc { display: grid; place-items: center; transition: transform var(--move) cubic-bezier(.3, .7, .3, 1), opacity .2s, scale .2s; }
+.pc.moving { z-index: 5; }
+.pc.dead { opacity: 0; scale: .5; }
+.pc-b {
+  display: grid; place-items: center; width: 88%; height: 72%; border-radius: calc(var(--c) * .1); color: #fff; background: var(--face);
+  font: 900 calc(var(--c) * .35)/1 var(--body); letter-spacing: -.03em; white-space: nowrap;
+  box-shadow: inset 0 0 0 max(1px, calc(var(--c) * .032)) #ffffffd9, 0 calc(var(--c) * .055) 0 var(--edge), 0 calc(var(--c) * .1) calc(var(--c) * .14) #06262c80;
+}
+.pc.s0 { --face: linear-gradient(#d9402c, #bd2c1a); --edge: #7d1a0d; }
+.pc.s1 { --face: linear-gradient(#3273cc, #1f569f); --edge: #123767; }
+.pc.b1 .pc-b { border-radius: calc(var(--c) * .08) calc(var(--c) * .08) calc(var(--c) * .34) calc(var(--c) * .34); }
+.pc.b2 .pc-b { border-radius: calc(var(--c) * .34) calc(var(--c) * .34) calc(var(--c) * .08) calc(var(--c) * .08); }
+.pc.hid.s0 { --face: repeating-linear-gradient(135deg, #a52a1a 0 calc(var(--c) * .07), #b53322 0 calc(var(--c) * .14)); }
+.pc.hid.s1 { --face: repeating-linear-gradient(135deg, #1b4c90 0 calc(var(--c) * .07), #2459a3 0 calc(var(--c) * .14)); }
+.pc .emb { width: calc(var(--c) * .4); height: calc(var(--c) * .4); }
+.pc-eye { position: absolute; right: 6%; top: 8%; width: calc(var(--c) * .2); height: calc(var(--c) * .2); border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 max(1px, calc(var(--c) * .03)) #0a2f3a; }
+.tiny .pc-b { width: 95%; height: 86%; font-size: calc(var(--c) * .43); letter-spacing: -.06em; }
+
+/* 設施旗幟：顯示目前由誰控制 */
+.site::before, .site::after { content: ''; position: absolute; }
+.site::before { left: 4%; top: 1%; width: max(1px, calc(var(--c) * .045)); height: 40%; background: #fff; box-shadow: 0 0 2px #0008; }
+.site::after { left: 8%; top: 2%; width: calc(var(--c) * .27); height: calc(var(--c) * .19); clip-path: polygon(0 0, 100% 50%, 0 100%); background: var(--own); }
+.site.s0 { --own: #e23a24; }
+.site.s1 { --own: #1d5fc4; }
+.site.pop { animation: pop .5s; }
+@keyframes pop { 40% { scale: 1.5; } }
+
+.zone { width: calc(var(--c) * 3); height: calc(var(--c) * 3); margin: calc(var(--c) * -1) 0 0 calc(var(--c) * -1); border: max(1px, calc(var(--c) * .04)) dashed #f3ff9a; border-radius: calc(var(--c) * .3); background: repeating-linear-gradient(45deg, #c9e24a3d 0 calc(var(--c) * .12), #5a8a1033 0 calc(var(--c) * .24)); }
+
+/* 提示 */
+.hl { border-radius: calc(var(--c) * .14); }
+.hl.hover { z-index: 3; box-shadow: inset 0 0 0 2px #ffffffb0; transition: none; }
+.hl.sel { box-shadow: inset 0 0 0 max(2px, calc(var(--c) * .075)) var(--signal), 0 0 0 1px #0a2f3a; }
+.hl.move::after { content: ''; position: absolute; inset: 34%; border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 max(1.5px, calc(var(--c) * .05)) #0a2f3acc; }
+.hl.last { inset: 0 auto auto 0; box-shadow: inset 0 0 0 max(1.5px, calc(var(--c) * .05)) var(--k); }
+.hl.last.s0 { --k: #ffd0c5; }
+.hl.last.s1 { --k: #cfe2ff; }
+.hl.pick { background: #ffd23f66; box-shadow: inset 0 0 0 max(2px, calc(var(--c) * .06)) var(--signal); }
+.hl.hit { box-shadow: inset 0 0 0 max(2px, calc(var(--c) * .075)) #ff5a3c, 0 0 0 max(1px, calc(var(--c) * .03)) #fff; animation: hit 1.1s infinite alternate ease-in-out; }
+@keyframes hit { to { box-shadow: inset 0 0 0 max(2px, calc(var(--c) * .11)) #ff5a3c, 0 0 0 max(1px, calc(var(--c) * .05)) #fff; } }
+
+/* 箭頭與軌跡 */
+.arrows polyline, .trace polyline { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.arrows .casing { stroke: #0a2f3a; stroke-width: 25; opacity: .75; }
+.arrows .hint { stroke: var(--signal); stroke-width: 14; }
+.tip-hint { fill: var(--signal); stroke: #0a2f3a; stroke-width: .7; }
+.trace .t0 { stroke: #ffd0c5; }
+.trace .t1 { stroke: #cfe2ff; }
+.trace polyline { stroke-width: 9; stroke-dasharray: 3 17; }
+.trace .shot { stroke: #ffd23f; stroke-width: 12; stroke-dasharray: 24 16; }
+
+/* 交戰 */
+.burst { display: grid; place-items: center; }
+.burst::before { content: ''; position: absolute; inset: -18%; border-radius: 50%; border: calc(var(--c) * .09) solid var(--signal); animation: ring var(--t) ease-out both; }
+.burst b { position: relative; padding: 2px 8px; border-radius: 7px; background: var(--deep); color: #fff; font: 700 max(13px, calc(var(--c) * .3))/1.5 var(--body); white-space: nowrap; animation: rise var(--t) ease-out both; }
+.burst.win b { background: #2f6a1d; }
+.burst.lose b { background: #8e2313; }
+.burst.both b { background: #5c3f0a; }
+@keyframes ring { from { scale: .3; opacity: 1; } to { scale: 1.5; opacity: 0; } }
+@keyframes rise { 0% { translate: 0 20%; opacity: 0; } 18%, 74% { translate: 0 -70%; opacity: 1; } to { translate: 0 -110%; opacity: 0; } }
+
+.bv-tools { position: absolute; right: 8px; top: 8px; z-index: 8; display: grid; border-radius: 10px; background: #083842d9; color: #fff; }

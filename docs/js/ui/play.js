@@ -1,0 +1,555 @@
+// 對局畫面：同一個畫面服務人機、幕僚、同機、連線、觀戰與示範對局。
+
+import { FACILITIES, FACILITY_NAME } from '../core/board.js';
+import { BRANCH_NAME, PER_SIDE, TYPES, VALUE } from '../core/pieces.js';
+import { MAX_VIOLATIONS, TURN_SECONDS, isCut, isLegal, orderPath, scores, sideOf } from '../core/rules.js';
+import { ai } from '../ai/client.js';
+import { LEVELS } from '../ai/host.js';
+import { VOICES } from '../data/voices.js';
+import { BIOS } from '../data/bios.js';
+import { BoardView } from './board-view.js';
+import { OrderPad } from './orders.js';
+import { Odds, warm } from './odds.js';
+import { Adviser } from './adviser.js';
+import { SIDE_NAME, tell, verdictText } from './tell.js';
+import { tile } from './cards.js';
+import { ask, button, choice, dialog, h, icon, put, s, toast, wait } from './dom.js';
+import { roundsOf } from './match.js';
+import { addRecord, drop, save, setSetting, settings } from './store.js';
+import * as sound from './sound.js';
+
+const any = (list) => list[Math.floor(Math.random() * list.length)];
+
+export class PlayScreen {
+  /**
+   * @param {HTMLElement} root
+   * @param {Match} match
+   * @param {object} o
+   * @param {0|1|-1} o.side 玩家所在的一方；−1 為旁觀
+   * @param {object} [o.adviser] {persona, level}
+   * @param {'all'|'none'|0|1} [o.view] 旁觀時的視角
+   * @param {object} [o.link] 連線對局的通道
+   * @param {(next?:string) => void} o.onExit
+   * @param {() => void} [o.onAgain]
+   */
+  constructor(root, match, o) {
+    this.root = root;
+    this.m = match;
+    this.o = o;
+    this.kind = match.kind;
+    this.hot = match.kind === 'hotseat';
+    this.exhibit = match.kind === 'exhibit' || match.kind === 'replay'; // 全程旁觀，附播放控制
+    this.side = this.hot ? 0 : o.side;
+    this.eye = o.view ?? (this.side >= 0 ? this.side : 'none');
+    this.odds = new Odds();
+    this.busy = false;
+    this.paused = false;
+    this.speed = 1;
+    this.trail = [];
+    this.lines = [];
+    this.dead = false;
+    this.vv = match.view(this.hot ? this.side : this.eye);
+    warm();
+    this.build();
+    this.pad = new OrderPad(this);
+    this.pad.acts = [];
+    if (o.adviser) this.adviser = new Adviser(this, o.adviser);
+    match.seats.forEach((seat, k) => {
+      if (seat.type !== 'ai') return;
+      seat.key = `ai-${match.id}-${k}`;
+      ai.open({ key: seat.key, persona: seat.persona, seed: match.seed + k * 13 + 1, level: seat.level || 'max' }).catch(() => {});
+    });
+    this.tabs();
+    this.refresh();
+    this.timer = setInterval(() => this.tick(), 200);
+  }
+
+  // ── 版面 ──
+  build() {
+    const { m } = this;
+    this.board = new BoardView({ onTap: (c) => this.pad.tap(c), label: '棋盤。用方向鍵移動游標，Enter 選取。' });
+    this.ctx = h('div', { class: 'ctx' });
+    this.roundText = h('span', { class: 'round num' });
+    this.arc = s('circle', { class: 'arc', cx: 32, cy: 32, r: 28, pathLength: 100 });
+    this.secs = h('b', { class: 'num' });
+    this.clock = h('div', { class: 'clock', role: 'timer', 'aria-label': '本回合剩餘時間' },
+      s('svg', { viewBox: '0 0 64 64', 'aria-hidden': 'true' }, s('circle', { cx: 32, cy: 32, r: 28 }), this.arc), this.secs);
+    this.turnText = h('h3', { class: 'turn-t', 'aria-live': 'polite' });
+    this.chips = h('div', { class: 'chips' });
+    this.pips = h('p', { class: 'pips' });
+    this.endBtn = button('結束回合', () => this.endTurn(), 'main');
+    this.turnCard = h('div', { class: 'turn' }, this.clock, h('div', { class: 'turn-m' }, this.turnText, this.chips), this.endBtn, this.pips);
+    this.people = h('div', { class: 'seats' }, m.seats.map((seat, k) => this.seatCard(seat, k)));
+    this.tabBar = h('div', { class: 'tabs', role: 'tablist' });
+    this.tabBody = h('div', { class: 'tab-b' });
+    this.soundBtn = h('button', { type: 'button', class: 'iconbtn', onclick: () => this.toggleSound() });
+    this.paintSound();
+    const quit = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '離開對局', onclick: () => this.leave() }, icon('door'));
+    const help = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '規則速查', onclick: () => this.help() }, icon('book'));
+    this.flagBtn = this.side >= 0 && h('button', { type: 'button', class: 'iconbtn', 'aria-label': '認輸', onclick: () => this.resign() }, icon('flag'));
+    this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }), this.board.toggleButton(), help, this.soundBtn,
+      this.flagBtn);
+    this.el = h('div', { class: `play k-${this.kind}` },
+      h('div', { class: 'play-l' }, this.bar, h('div', { class: 'play-board' }, this.board.el)),
+      h('aside', { class: 'play-side' }, this.people, this.exhibit ? this.controls() : null, this.turnCard, this.ctx, this.tabBar, this.tabBody));
+    put(this.root, this.el);
+  }
+
+  seatCard(seat, k) {
+    const show = seat.persona && (this.exhibit || k !== this.side);
+    const say = h('p', { class: 'say' });
+    seat.say = say;
+    if (!show && this.side >= 0 && !this.hot && k === this.side) return null;
+    const bio = seat.persona && BIOS[seat.persona];
+    return h('div', { class: `seat s${k}` },
+      bio ? h('img', { src: `img/people/${seat.persona}.webp`, alt: '', width: 60, height: 60 }) : h('span', { class: 'seat-i' }, icon('users', 26)),
+      h('div', null,
+        h('h3', null, seat.name, h('span', { class: `tag s${k}`, text: SIDE_NAME[k] })),
+        say, bio && !this.exhibit && h('p', { class: 'muted small lv', text: `棋力：${LEVELS[seat.level || 'max'].name}` })));
+  }
+
+  /** 示範對局的播放控制。 */
+  controls() {
+    this.playBtn = button('暫停', () => this.toggle(), 'small', 'pause');
+    return h('div', { class: 'ctl' },
+      h('div', { class: 'row tight' }, this.playBtn,
+        button('走一步', () => { this.paused = true; this.once = true; this.paintPlay(); }, 'small', 'step'),
+        choice('播放速度', [['1', '1×'], ['2', '2×'], ['5', '5×']], '1', (v) => { this.speed = Number(v); this.board.speed = this.speed; })),
+      choice('視角', [['all', '全知'], ['none', '雙方蓋牌'], ['0', '紅軍視角'], ['1', '藍軍視角']], String(this.eye), (v) => {
+        this.eye = v === '0' || v === '1' ? Number(v) : v;
+        this.refresh();
+      }));
+  }
+
+  toggle() {
+    this.paused = !this.paused;
+    this.paintPlay();
+  }
+
+  paintPlay() { put(this.playBtn, icon(this.paused ? 'play' : 'pause'), h('span', { text: this.paused ? '播放' : '暫停' })); }
+
+  tabs() {
+    const list = [];
+    if (this.adviser) list.push(['adv', '幕僚']);
+    if (this.o.link) list.push(['net', '連線']);
+    list.push(['state', '戰況'], ['log', this.exhibit ? '解說' : '紀錄']);
+    this.tab ||= list[0][0];
+    put(this.tabBar, list.map(([k, name]) => h('button', {
+      type: 'button', role: 'tab', class: 'tab', 'aria-selected': String(this.tab === k), onclick: () => { this.tab = k; this.tabs(); },
+    }, name)));
+    this.paintTab();
+  }
+
+  paintTab() {
+    if (this.tab === 'adv') put(this.tabBody, this.adviser.el);
+    else if (this.tab === 'net') put(this.tabBody, this.netPanel ||= this.o.link.panel());
+    else if (this.tab === 'state') put(this.tabBody, this.statePanel());
+    else put(this.tabBody, this.logPanel());
+  }
+
+  // ── 狀態查詢 ──
+  get V() { return this.vv; }
+
+  commanding() {
+    const { m } = this;
+    return !this.busy && !this.dead && !m.over && !this.veil && this.side >= 0 && m.S.side === this.side && m.seats[this.side].type === 'human';
+  }
+
+  /** 觀看者對某方棋子的情報；省略 side 時為對手。 */
+  intel(side = 1 - this.side) {
+    if (this.eye === 'all' || side === this.side) return null;
+    if (this.side >= 0) return this.m.its[this.side];
+    if (this.eye === 0 || this.eye === 1) return side === this.eye ? null : this.m.its[this.eye];
+    return this.m.pub[1 - side];
+  }
+
+  refresh() {
+    this.vv = this.m.view(this.hot ? (this.veil ? 'none' : this.side) : this.eye);
+    if (!this.busy) this.board.sync(this.vv);
+    this.board.showTrace(this.trail);
+    this.paintTurn();
+    if (this.tab !== 'adv' && this.tab !== 'net') this.paintTab();
+    this.pad.draw();
+  }
+
+  // ── 流程 ──
+  start() {
+    sound.unlock();
+    this.m.seats.forEach((seat) => { if (seat.persona && seat.type === 'ai') this.voice(seat, 'hello'); });
+    this.loop();
+    this.o.link?.attach(this);
+  }
+
+  async loop() {
+    if (this.running) return;
+    this.running = true;
+    while (!this.dead && !this.m.over && this.m.seats[this.m.S.side].type === 'ai') await this.aiTurn();
+    this.running = false;
+    if (this.dead) return;
+    if (this.m.over) this.finish();
+    else this.humanTurn();
+  }
+
+  async aiTurn() {
+    const { m } = this;
+    const side = m.S.side;
+    const seat = m.seats[side];
+    while (!this.dead && !m.over && m.S.side === side) {
+      while (this.paused && !this.once && !this.dead) await wait(120);
+      if (this.dead) return;
+      const t0 = performance.now();
+      this.paintTurn();
+      let r;
+      try {
+        r = await ai.think({ key: seat.key, V: m.view(side), intel: m.its[side].toJSON(), foeP: m.foeGuess(side), why: this.exhibit, ms: this.speed > 1 ? 700 / this.speed : undefined });
+      } catch {
+        r = { a: { k: 'end' } };
+      }
+      const least = (this.exhibit ? 900 : 380) / this.speed;
+      await wait(Math.max(0, least - (performance.now() - t0)));
+      while (this.paused && !this.once && !this.dead) await wait(120);
+      if (this.dead || m.over || m.S.side !== side) return;
+      this.once = false;
+      await this.enact(isLegal(m.S, r.a) ? r.a : { k: 'end' }, r.why);
+    }
+  }
+
+  humanTurn() {
+    const { m } = this;
+    if (this.hot) {
+      this.side = m.S.side;
+      this.curtain();
+      return;
+    }
+    if (m.S.side === this.side) {
+      m.startClock();
+      sound.play('turn');
+      this.refresh();
+      this.adviser?.refresh();
+    } else {
+      m.startClock();
+      this.refresh();
+    }
+  }
+
+  /** 同機對戰：交接裝置時先遮住棋盤。 */
+  curtain() {
+    this.veil = true;
+    this.trailSide = null;
+    this.refresh();
+    const k = this.side;
+    const box = h('div', { class: `veil s${k}` },
+      h('h2', { text: `請把裝置交給${this.m.seats[k].name}` }),
+      h('p', { text: `${SIDE_NAME[k]}的回合。按下按鈕後才會顯示棋子，並開始 ${TURN_SECONDS} 秒倒數。` }),
+      button('我是' + this.m.seats[k].name + '，開始', () => {
+        box.remove();
+        this.veil = false;
+        this.m.startClock();
+        sound.play('turn');
+        this.refresh();
+      }, 'main big'));
+    this.board.el.append(box);
+    box.querySelector('button').focus();
+  }
+
+  /** 玩家下令。 */
+  async command(a) {
+    if (!this.commanding() || !isLegal(this.m.S, a)) return;
+    this.adviser?.react(a);
+    const side = this.m.S.side;
+    const t0 = Date.now();
+    await this.enact(a);
+    if (this.dead) return;
+    if (this.m.over || this.m.S.side !== side) {
+      this.adviser?.rest();
+      this.loop();
+    } else {
+      // 動畫播放的時間不算在玩家頭上
+      if (this.m.clockAt !== null) this.m.clockAt += Math.min(2500, Date.now() - t0);
+      this.adviser?.refresh();
+    }
+  }
+
+  endTurn() {
+    if (!this.commanding()) return;
+    if (this.m.acts || this.sureEnd) {
+      this.sureEnd = false;
+      this.pad.reset(true);
+      this.command({ k: 'end' });
+      return;
+    }
+    this.sureEnd = true;
+    this.endBtn.lastChild.textContent = '確定不動？';
+    setTimeout(() => { this.sureEnd = false; if (!this.dead) this.paintTurn(); }, 2600);
+  }
+
+  /** 執行一道命令並播放動畫；玩家、電腦與遠端對手共用。 */
+  async enact(a, why = null) {
+    const { m, board } = this;
+    const before = this.vv;
+    const side = m.S.side;
+    const V = m.view(side);
+    const ev = m.act(a);
+    if (!ev) return false;
+    this.o.link?.sent(a, side);
+    this.busy = true;
+    board.hint();
+    board.suggest([]);
+    for (const key of this.keys()) {
+      if (key.side === side) ai.note(key.key, V, a).catch(() => {});
+      ai.feel(key.key, ev, key.side).catch(() => {});
+    }
+    const act = { a, ev, side };
+    const line = tell(act, before);
+    if (line.text) this.lines.unshift({ ...line, side, round: (V.ply >> 1) + 1, why });
+    this.mark(a, before, side);
+    this.noise(ev);
+    this.vv = m.view(this.hot ? side : this.eye);
+    board.showTrace(this.trail);
+    this.paintTurn();
+    const mine = this.side === side;
+    if (!mine && line.cells.length) board.reveal(line.cells);
+    if (why && this.exhibit) this.sayWhy(m.seats[side], why);
+    await board.play(ev, this.vv);
+    this.busy = false;
+    if (this.dead) return true;
+    this.chat(ev, side);
+    this.keep();
+    this.refresh();
+    return true;
+  }
+
+  keys() {
+    const out = this.m.seats.map((x, k) => ({ key: x.key, side: k })).filter((x) => x.key);
+    if (this.adviser) out.push({ key: this.adviser.key, side: this.side });
+    return out;
+  }
+
+  /** 記錄這一回合的行動軌跡，換手後仍保留到對方下完。 */
+  mark(a, before, side) {
+    if (a.k === 'end' || a.k === 'time' || !(a.p >= 0)) return;
+    if (this.trailPly !== this.m.log.at(-1).ply) {
+      this.trail = this.trail.filter((t) => t.side !== side);
+      this.trailPly = this.m.log.at(-1).ply;
+    }
+    const path = orderPath(before, a);
+    if (path.length > 1) this.trail.push({ path, side });
+  }
+
+  noise(ev) {
+    if (ev.some((v) => v.e === 'fight' || v.e === 'flak' || v.e === 'intercept')) sound.play('fight');
+    else if (ev.some((v) => v.e === 'reveal')) sound.play('reveal');
+    else if (ev.some((v) => v.e === 'viol')) sound.play('warn');
+    else if (ev.some((v) => v.e === 'move')) sound.play('move');
+  }
+
+  // ── 人物的話 ──
+  voice(seat, kind) { if (seat.persona && VOICES[seat.persona]) seat.say.textContent = any(VOICES[seat.persona][kind]); }
+
+  sayWhy(seat, why) { put(seat.say, h('span', { class: 'tag', text: why.modelName }), ` ${why.line}`); }
+
+  chat(ev, side) {
+    const lost = [0, 0];
+    for (const v of ev) if (v.e === 'dead') lost[sideOf(v.id)] = Math.max(lost[sideOf(v.id)], VALUE[this.m.S.T[v.id]]);
+    this.m.seats.forEach((seat, k) => {
+      if (seat.type !== 'ai' || this.exhibit) return;
+      // 對手的反應不分輕重，避免從語氣洩漏陣亡的是誰
+      if (lost[k] && Math.random() < 0.6) this.voice(seat, 'lost');
+      else if (lost[1 - k] && side === k && Math.random() < 0.7) this.voice(seat, 'capture');
+    });
+    if (this.adviser && side !== this.side) {
+      if (lost[this.side] >= 36) this.adviser.say('big');
+      else if (lost[this.side]) this.adviser.say('lost');
+    }
+  }
+
+  // ── 計時 ──
+  tick() {
+    const { m } = this;
+    if (this.dead || m.over) return;
+    const live = m.clockAt !== null;
+    const left = m.left();
+    const sec = Math.ceil(left / 1000);
+    this.arc.style.strokeDashoffset = live ? 100 - (left / m.limit) * 100 : 0;
+    this.secs.textContent = live ? sec : TURN_SECONDS;
+    this.clock.classList.toggle('low', live && sec <= 10);
+    if (live && this.commanding()) {
+      if (sec <= 10 && sec > 0 && sec !== this.lastSec) sound.play('tick');
+      if (sec === 15 && this.lastSec !== 15) this.adviser?.say('hurry');
+      this.lastSec = sec;
+      if (left <= 0) {
+        const a = m.timeoutAction();
+        this.pad.reset(true);
+        if (a.k === 'time') toast(`時間到，記違規一次（${m.S.viol[m.S.side] + 1}／${MAX_VIOLATIONS}）`);
+        else toast('時間到，回合結束');
+        this.command(a);
+      }
+    }
+    this.o.link?.tick?.();
+  }
+
+  /** 對局結束後，回合卡改為結果與下一步。 */
+  paintEnd() {
+    if (this.ended) return;
+    this.ended = true;
+    const { over } = this.m;
+    const mine = this.side >= 0 && this.kind !== 'hotseat';
+    this.turnCard.className = 'turn end';
+    if (this.flagBtn) this.flagBtn.hidden = true;
+    put(this.turnCard, h('h3', { class: 'turn-t', text: over.w < 0 ? '平手' : mine ? (over.w === this.side ? '你贏了' : '你輸了') : `${SIDE_NAME[over.w]}獲勝` }),
+      h('p', { class: 'small', text: verdictText(over, (k) => this.m.seats[k].name) }),
+      h('div', { class: 'row tight' }, this.o.onAgain && button('再來一局', () => this.o.onAgain(), 'main small'), button('回到選單', () => this.o.onExit(), 'small')));
+  }
+
+  paintTurn() {
+    const { m } = this;
+    const { S } = m;
+    if (m.over && !m.script) {
+      this.roundText.textContent = `第 ${roundsOf(S.ply, S.over)} 回合`;
+      this.paintEnd();
+      return;
+    }
+    const seat = m.seats[S.side];
+    const mine = S.side === this.side && seat.type === 'human';
+    this.roundText.textContent = `第 ${(S.ply >> 1) + 1} 回合`;
+    this.turnCard.className = `turn s${S.side}${mine ? ' mine' : ''}`;
+    this.turnText.textContent = m.over ? '對局結束' : mine && !this.hot ? '輪到你' : seat.type === 'ai' ? `${seat.name}思考中` : `輪到${seat.name}`;
+    const single = S.cfg.mode === 'single';
+    const names = single ? ['任一軍種'] : BRANCH_NAME;
+    put(this.chips, names.map((n, b) => {
+      const on = single ? S.ord[3] > 0 : S.ord[b] > 0 && S.used < S.cap;
+      return h('span', { class: `chip${on ? ' on' : ''}`, title: on ? '還有一道命令' : '已用完或無法行動' }, n);
+    }), S.bonus > 0 && h('span', { class: 'chip on extra', text: '轉令 +1' }), S.cap < 99 && h('span', { class: 'chip warn', text: '通聯癱瘓' }));
+    put(this.pips, [0, 1].map((k) => h('span', { class: S.viol[k] ? 'red' : null, text: `${SIDE_NAME[k]}違規 ${S.viol[k]}／${MAX_VIOLATIONS}　` })));
+    this.endBtn.hidden = this.side < 0;
+    this.endBtn.disabled = !this.commanding();
+    this.endBtn.lastChild.textContent = '結束回合';
+  }
+
+  idleCard() {
+    const { m } = this;
+    if (this.veil) return h('p', { class: 'muted small', text: '換手中。' });
+    if (this.commanding()) {
+      return h('p', { class: 'muted small', text: this.adviser ? '點選自己的棋子下令，或直接採納下方幕僚的建議。' : '點選自己的棋子下令。黃點是可以去的地方，紅框是可以攻擊的敵棋；棋子右上角的小黃點表示身分已公開。' });
+    }
+    if (this.exhibit) return h('p', { class: 'muted small', text: '點棋盤上的任何棋子，可以查看它的資料或推測。' });
+    return h('p', { class: 'muted small', text: m.over ? '對局已結束，全部棋子都已亮明。' : '等待對手行動。你可以先點選敵棋，查看推測的身分。' });
+  }
+
+  askAdviser(id) { return this.adviser ? button(`問${this.adviser.bio.name}怎麼走`, () => this.adviser.ask(id), 'small', 'spark') : null; }
+
+  // ── 分頁內容 ──
+  statePanel() {
+    const { m } = this;
+    const V = this.vv;
+    const S = m.S;
+    const block = (k) => {
+      const own = this.eye === 'all' || this.side === k || m.over;
+      const T0 = own ? S.T : V.T;
+      const gone = [];
+      for (let id = k * PER_SIDE; id < (k + 1) * PER_SIDE; id++) if (S.C[id] < 0) gone.push(T0[id]);
+      gone.sort((a, b) => (a >= TYPES) - (b >= TYPES) || a - b);
+      return h('section', { class: 'st' },
+        h('h4', null, h('span', { class: `tag s${k}`, text: SIDE_NAME[k] }), ` ${m.seats[k].name}`, h('span', { class: 'muted small num', text: `　陣亡 ${gone.length}／${PER_SIDE}` })),
+        gone.length ? h('div', { class: 'lost' }, gone.map((t) => tile(t, k, 'mini'))) : h('p', { class: 'small muted', text: '尚無損失。' }));
+    };
+    const site = (k) => h('ul', { class: 'sites' }, FACILITIES.filter((f) => f.side === k).map((f) => h('li', null,
+      h('i', { class: `flag s${S.ctl[f.id]}` }), `${f.name} ${FACILITY_NAME[f.kind]}`, f.kind === 'depot' && isCut(S, k) && h('span', { class: 'tag', text: '斷鏈' }))));
+    const once = this.side >= 0 ? this.side : 0;
+    return h('div', { class: 'state' }, block(this.side >= 0 ? this.side : 0), block(this.side >= 0 ? 1 - this.side : 1),
+      h('details', { class: 'more' }, h('summary', { text: '設施控制權' }), h('div', { class: 'two' }, site(0), site(1))),
+      this.side >= 0 && h('p', { class: 'small muted', text: `每局一次的能力：戰場轉令${S.once[once] ? '已用' : '可用'}、機降${S.once[2 + once] ? '已用' : '可用'}、電子標定${S.once[4 + once] ? '已用' : '可用'}。` }));
+  }
+
+  logPanel() {
+    if (!this.lines.length) return h('p', { class: 'small muted', text: '對局開始後，每道命令的公開結果會記在這裡。' });
+    return h('ol', { class: 'log' }, this.lines.slice(0, 120).map((x) => h('li', { class: `s${x.side} ${x.tone}` },
+      h('span', { class: 'num r', text: x.round }), h('div', null, h('p', { text: x.text }),
+        x.why && this.exhibit && h('p', { class: 'small muted' }, h('strong', { text: `${x.why.modelName}　` }), x.why.line, x.why.facts.join(''))))));
+  }
+
+  // ── 結束與離開 ──
+  keep() {
+    if (['pve', 'adviser', 'hotseat'].includes(this.kind) && !this.m.over) {
+      save('current', { rec: this.m.toRecord(), side: this.side, adviser: this.o.adviser || null });
+    }
+  }
+
+  finish() {
+    if (this.done) return;
+    this.done = true;
+    const { m } = this;
+    const { over } = m;
+    drop('current');
+    if (this.kind !== 'replay') addRecord(m.toRecord());
+    this.o.link?.ended();
+    this.eye = 'all';
+    this.hot = false;
+    this.refresh();
+    const win = this.side >= 0 && this.kind !== 'hotseat' ? over.w === this.side : null;
+    sound.play(win === false && over.w >= 0 ? 'lose' : 'win');
+    m.seats.forEach((seat, k) => { if (seat.type === 'ai') this.voice(seat, over.w === k ? 'win' : 'lose'); });
+    if (this.adviser) {
+      this.adviser.rest();
+      this.adviser.say(over.w === this.side ? 'win' : 'lost');
+    }
+    const sc = scores(m.S);
+    const title = over.w < 0 ? '平手' : win === null ? `${SIDE_NAME[over.w]}獲勝` : win ? '你贏了' : '你輸了';
+    const rival = m.seats.find((seat, k) => seat.type === 'ai' && k !== this.side);
+    const d = dialog(title, [
+      h('p', { class: 'big', text: verdictText(over, (k) => `${m.seats[k].name}（${SIDE_NAME[k]}）`) }),
+      h('dl', { class: 'facts' },
+        h('div', null, h('dt', { text: '回合數' }), h('dd', { class: 'num', text: roundsOf(m.S.ply, over) })),
+        h('div', null, h('dt', { text: '紅軍戰果' }), h('dd', { class: 'num', text: Math.round(sc[0]) })),
+        h('div', null, h('dt', { text: '藍軍戰果' }), h('dd', { class: 'num', text: Math.round(sc[1]) }))),
+      rival && h('div', { class: 'parting' }, h('img', { src: `img/people/${rival.persona}.webp`, alt: rival.name, width: 72, height: 72 }), h('p', { class: 'say', text: rival.say.textContent })),
+      h('p', { class: 'small muted', text: '棋盤上的暗棋已全部亮明，可以關閉這個視窗慢慢看。這局已存入本機，可在「觀戰模式」重播。' }),
+      h('div', { class: 'row end' }, button('看棋盤', () => d.close(), 'ghost'), button('回到選單', () => { d.close(); this.o.onExit(); }),
+        this.o.onAgain && button('再來一局', () => { d.close(); this.o.onAgain(); }, 'main')),
+    ]);
+  }
+
+  async resign() {
+    if (this.m.over || this.side < 0) return;
+    if (!(await ask('確定認輸？', '認輸後這一局立即結束，無法反悔。', '認輸', true)) || this.dead || this.m.over) return;
+    this.pad.reset(true);
+    const a = { k: 'resign', side: this.side };
+    if (this.o.link) this.o.link.resign();
+    await this.enact(a);
+    this.finish();
+  }
+
+  async leave() {
+    if (!this.m.over && this.side >= 0) {
+      const online = !!this.o.link;
+      const ok = await ask('離開這一局？', online ? '離開後你的時間仍會繼續計算，連續逾時兩次會被判失格。' : '進度會存在這台裝置，之後可以從「人機對戰」或「玩家對戰」繼續。', '離開', online);
+      if (!ok || this.dead) return;
+    }
+    this.o.onExit();
+  }
+
+  toggleSound() {
+    setSetting('sound', !settings.sound);
+    this.paintSound();
+  }
+
+  paintSound() {
+    this.soundBtn.setAttribute('aria-label', settings.sound ? '關閉音效' : '開啟音效');
+    put(this.soundBtn, icon(settings.sound ? 'sound' : 'mute'));
+  }
+
+  async help() {
+    const { quickRef } = await import('./overview.js');
+    dialog('規則速查', quickRef(), { wide: true });
+  }
+
+  destroy() {
+    this.dead = true;
+    clearInterval(this.timer);
+    this.board.destroy();
+    this.adviser?.destroy();
+    this.m.seats.forEach((x) => { if (x.key) ai.close(x.key).catch(() => {}); });
+    this.o.link?.close?.();
+    this.el.remove();
+  }
+}

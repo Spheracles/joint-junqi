@@ -1,0 +1,33 @@
+import * as R from '../docs/js/core/rules.js';
+import { Intel } from '../docs/js/core/intel.js';
+import { Brain, openingPrior, mulberry } from '../docs/js/ai/brain.js';
+import { makeFormation } from '../docs/js/ai/formation.js';
+const rand = mulberry(9);
+const S = R.newGame([makeFormation({}, rand), makeFormation({}, rand)], {});
+const its = [Intel.start(S, 0), Intel.start(S, 1)];
+const prior = openingPrior();
+const b = [new Brain({}, 1), new Brain({}, 2)];
+for (let i = 0; i < 40; i++) {
+  const V = R.viewFor(S, S.side);
+  const { a } = b[S.side].decide(V, its[S.side], { prior });
+  const ty = S.T; const ev = [];
+  R.apply(S, a, ev);
+  for (const it of its) for (const v of ev) it.observe(v, ty);
+}
+const side = S.side;
+const V = R.viewFor(S, side);
+const time = (name, n, fn) => { for (let i = 0; i < 200; i++) fn(); const t = performance.now(); for (let i = 0; i < n; i++) fn(); console.log(name.padEnd(18), ((performance.now() - t) / n * 1000).toFixed(1), 'µs'); };
+const P = its[side].probs(prior);
+time('viewFor', 5000, () => R.viewFor(S, side));
+time('clone', 5000, () => S.clone());
+time('allActions', 2000, () => R.allActions(V));
+time('probs', 500, () => its[side].probs(prior));
+time('sample', 1000, () => its[side].sample(P, rand));
+const B = new Brain({}, 3);
+time('prepare', 500, () => { B.prepare(V, null, null, P); });
+const acts = R.allActions(V);
+console.log('actions', acts.length);
+time('features all', 300, () => { for (const a of acts) B.features(a); });
+time('assess', 2000, () => B.sc.assess());
+time('quick', 300, () => B.quick(V, P));
+time('rank', 200, () => B.rank(V, its[side], { prior }));

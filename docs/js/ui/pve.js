@@ -1,0 +1,91 @@
+// 人機對戰：親自對弈，或帶一位幕僚出戰。
+import { BIOS } from '../data/bios.js';
+import { button, h, put } from './dom.js';
+import { ORDER, openPerson, picker, traits } from './people.js';
+import { LENGTHS, LEVEL_TEXT, SIDES, TURNS, option, remember, remembered } from './setup.js';
+import { drop, load } from './store.js';
+
+const MODES = {
+  duel: ['親自對弈', '你獨自判斷局勢，與一位 AI 人物正面交手。'],
+  adviser: ['帶幕僚出戰', '挑一位 AI 當你的幕僚。每回合它會依自己的心智模型判斷棋局，建議你該怎麼下，要不要採納由你決定。'],
+};
+const valid = {
+  mode: (v) => v in MODES, persona: (v) => ORDER.includes(v), adviser: (v) => ORDER.includes(v), side: (v) => v in SIDES, turn: (v) => v in TURNS, length: (v) => v in LENGTHS, level: (v) => v in LEVEL_TEXT,
+};
+
+/**
+ * @param {HTMLElement} root
+ * @param {object} app 提供 go、playPve、resume
+ */
+export function pvePage(root, app) {
+  const o = remembered('pve', { mode: 'duel', persona: 'sunwu', adviser: 'zhuge', side: '0', turn: 'joint', length: 'full', level: 'max' }, valid);
+  const cards = h('div', { class: 'mode2', role: 'radiogroup', 'aria-label': '對戰模式' });
+  const modeBtn = Object.entries(MODES).map(([k, [name, note]]) => h('button', {
+    type: 'button', role: 'radio', class: 'modecard', data: { k }, onclick: () => { o.mode = k; paint(); },
+  }, h('strong', { text: name }), h('span', { text: note })));
+  modeBtn.forEach((b) => cards.append(b));
+  const foe = picker('對手', o.persona, (id) => { o.persona = id; paint(); });
+  const staff = picker('幕僚', o.adviser, (id) => { o.adviser = id; paint(); });
+  const staffBox = h('section', null, h('h2', { text: '選擇幕僚' }), h('p', { class: 'muted', text: '不同人物看同一個局面，會給出不同的建議。' }), staff);
+  const brief = h('aside', { class: 'brief' });
+  const quick = h('span');
+  const resume = h('div');
+
+  const who = (id, role) => h('div', null,
+    h('div', { class: 'brief-p' }, h('img', { src: `img/people/${id}.webp`, alt: '', width: 96, height: 96 }),
+      h('div', null, h('p', { class: 'small muted', text: role }), h('h3', { text: BIOS[id].name }), h('p', { class: 'small', text: BIOS[id].lead }))),
+    h('p', { class: 'small', style: { 'margin-top': '10px' }, text: BIOS[id].play }));
+
+  function paint() {
+    modeBtn.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === o.mode)));
+    staffBox.hidden = o.mode !== 'adviser';
+    foe.setValue(o.persona);
+    staff.setValue(o.adviser);
+    remember('pve', o);
+    quick.textContent = o.mode === 'adviser' ? `${BIOS[o.adviser].name}輔佐，對上${BIOS[o.persona].name}` : `對手：${BIOS[o.persona].name}`;
+    const focus = o.mode === 'adviser' ? o.adviser : o.persona;
+    put(brief,
+      o.mode === 'adviser' && who(o.adviser, '你的幕僚'),
+      who(o.persona, '你的對手'),
+      traits(focus),
+      button(`閱讀${BIOS[focus].name}的介紹`, () => openPerson(focus, app.go), 'ghost small'),
+      button('前往佈陣', () => app.playPve({ ...o }), 'main big'),
+      h('p', { class: 'small muted', text: '每回合 60 秒。時間到仍未下任何命令記違規一次，兩次即失格。' }));
+  }
+
+  function paintResume() {
+    const cur = load('current', null);
+    const ok = cur?.rec?.log && cur.rec.kind !== 'hotseat' && !app.busy();
+    put(resume, ok && h('div', { class: 'resume' },
+      h('p', null, h('strong', { text: '有一局還沒下完　' }), `${cur.rec.seats.map((x) => x.name).join(' 對 ')}，第 ${(cur.rec.ply >> 1) + 1} 回合。`),
+      button('繼續對局', () => app.resume(), 'main'), button('放棄這一局', () => { drop('current'); paintResume(); }, 'ghost')));
+  }
+
+  put(root,
+    h('div', { class: 'wrap page-h' }, h('h1', null, '人機對戰', h('span', { lang: 'en', text: 'PvE' }))),
+    h('div', { class: 'wrap setup' },
+      h('div', { class: 'setup-l' }, resume, cards,
+        h('section', null, h('h2', { text: '選擇對手' }), foe), staffBox,
+        h('section', null, h('h2', { text: '對局設定' }),
+          h('div', { class: 'opts' },
+            option('你的陣營', SIDES, o.side, (v) => { o.side = v; remember('pve', o); }),
+            option('對手棋力', LEVEL_TEXT, o.level, (v) => { o.level = v; remember('pve', o); }),
+            option('回合制度', TURNS, o.turn, (v) => { o.turn = v; remember('pve', o); }),
+            option('對局長度', LENGTHS, o.length, (v) => { o.length = v; remember('pve', o); })))),
+      brief, h('div', { class: 'quickgo' }, quick, button('前往佈陣', () => app.playPve({ ...o }), 'main'))));
+  paint();
+  paintResume();
+  return {
+    enter(opts) {
+      if (opts?.mode) o.mode = opts.mode;
+      if (opts?.persona) {
+        if (opts.mode === 'adviser') {
+          o.adviser = opts.persona;
+          if (o.persona === o.adviser) o.persona = ORDER.find((id) => id !== o.adviser);
+        } else o.persona = opts.persona;
+      }
+      paint();
+      paintResume();
+    },
+  };
+}
