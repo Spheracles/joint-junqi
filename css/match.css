@@ -1,5 +1,5 @@
 /* 對局與佈陣畫面 */
-.play { display: grid; grid-template-columns: minmax(0, 1fr) 392px; height: calc(100dvh - 56px); background: var(--deep); }
+.play { display: grid; grid-template-columns: minmax(0, 1fr) 336px; height: calc(100dvh - 56px); background: var(--deep); }
 .play-l { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .play-h { display: flex; align-items: center; gap: 2px; min-height: 48px; padding: 2px 10px; color: #fff; }
 .play-h .round { padding: 0 8px; font: 400 21px/1 var(--head); }
@@ -21,13 +21,88 @@
 .flip[data-low='red'] rect:nth-of-type(1), .flip[data-low='blue'] rect:nth-of-type(2) { fill: #4a8fe8; }
 .flip[data-low='red'] rect:nth-of-type(2), .flip[data-low='blue'] rect:nth-of-type(1) { fill: #ec5742; }
 
-/* 人物 */
-.seats { display: grid; gap: 10px; }
-.seats:empty { display: none; }
-.seat { display: grid; grid-template-columns: 60px 1fr; gap: 12px; align-items: start; }
-.seat img, .seat-i { width: 60px; height: 60px; border-radius: 12px; }
-.seat-i { display: grid; place-items: center; background: var(--foam); color: var(--sea); }
-.seat h3 { display: flex; align-items: center; gap: 8px; font-size: 18px; }
+/* 陸海空全域的棋盤放在木桌上 */
+.g-theater > .play-l { background: #2a1912 url(../img/table.webp) center / 1024px; }
+
+/* 棋盤與兩旁的代表人物：上方那一軍在左上，下方那一軍在右下 */
+.arena { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 0 12px 12px; }
+.arena > .play-board { padding: 0; }
+.pod-slot { min-width: 0; min-height: 0; display: grid; }
+.pod { position: relative; min-width: 0; min-height: 0; border: 1px solid #ffffff2b; border-radius: 12px; background: #0b1a1ddb; color: #f4ecdb; box-shadow: 0 3px 12px #0006; }
+.pod.s0 { --own: #ea5139; }
+.pod.s1 { --own: #4a90ea; }
+.pod-i { flex: none; object-fit: cover; border-radius: 9px; box-shadow: 0 0 0 2px var(--own); background: #20363b; }
+span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
+.pod h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; font-size: 17px; line-height: 1.35; }
+.pod h4 { font-size: 13px; line-height: 1.5; color: #d9c08a; }
+.pod-n { font-size: 13px; line-height: 1.45; color: #b9c9c7; }
+.pod .say { font-size: 14px; line-height: 1.5; }
+.pod-now { padding: 0 7px; border-radius: 6px; background: var(--signal); color: #2a2205; font-size: 12px; font-weight: 700; line-height: 1.6; }
+.pod-m { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.pod-m li { padding: 1px 7px; border: 1px solid #ffffff33; border-radius: 6px; font-size: 12.5px; line-height: 1.55; color: #cbd6d2; }
+.pod-m li.on { border-color: var(--signal); background: var(--signal); color: #2a2205; font-weight: 700; }
+.pod-s, .pod-0 { font-size: 13px; line-height: 1.5; color: #cbd6d2; }
+.pod .tile.mini { --c: 32px; }
+.pod-b { position: absolute; inset: 0; border: 0; border-radius: inherit; background: none; }
+
+/* 電腦：棋盤兩旁的完整人物卡 */
+[data-pods='full'] .arena { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, calc((100dvh - 118px) * var(--wide))) minmax(150px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 14px; padding: 0 14px 14px; }
+[data-pods='full'] .pod-slot { display: flex; flex-direction: column; max-width: 300px; max-height: 100%; }
+[data-pods='full'] .pod-slot.up { place-self: start; }
+[data-pods='full'] .pod-slot.low { place-self: end; }
+[data-pods='full'] .pod { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-top: 4px solid var(--own); }
+[data-pods='full'] .pod-i { width: min(100%, 23dvh); height: auto; aspect-ratio: 1; }
+[data-pods='full'] .many .pod-i { width: min(100%, 13dvh); }
+[data-pods='full'] .pod .say { min-height: 4.5em; }
+[data-pods='full'] .pod > * { flex: none; }
+[data-pods='full'] .pod > .pod-d { min-height: 62px; flex: 0 1 auto; display: flex; flex-direction: column; }
+[data-pods='full'] .pod .lost { min-height: 0; overflow: auto; scrollbar-width: thin; margin-top: 3px; }
+[data-pods='full'] .pod-now { display: none; }
+[data-pods='full'] .pod-b { inset: 0 0 auto; height: min(23dvh, 45%); }
+
+/* 窄的版面：縮成一條，點開看全部 */
+:is([data-pods='slim'], [data-pods='stack']) .pod { display: grid; grid-template: 'i h d' auto 'i t d' 1fr / 46px minmax(0, 1fr) auto; gap: 0 9px; align-items: start; padding: 4px 8px 4px 4px; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-slot { flex: none; width: min(100%, 600px); }
+:is([data-pods='slim'], [data-pods='stack']) .pod-slot.low { align-self: flex-end; }
+:is([data-pods='slim'], [data-pods='stack']) .low .pod { grid-template: 'd h i' auto 'd t i' 1fr / auto minmax(0, 1fr) 46px; padding: 4px 4px 4px 8px; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-i { grid-area: i; width: 46px; height: 46px; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-i .ico { width: 26px; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-h { grid-area: h; }
+:is([data-pods='slim'], [data-pods='stack']) .pod h3 { flex-wrap: nowrap; font-size: 15px; white-space: nowrap; overflow: hidden; }
+:is([data-pods='slim'], [data-pods='stack']) .pod h3 > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+:is([data-pods='slim'], [data-pods='stack']) .pod h3 .tag { font-size: 12px; padding: 0 6px; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-n { display: none; }
+:is([data-pods='slim'], [data-pods='stack']) .pod :is(.say, .pod-s) { grid-area: t; font-size: 13px; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+:is([data-pods='slim'], [data-pods='stack']) .pod .say:not(:empty) + .pod-t { display: none; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-t { grid-area: t; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-t > :is(h4, .pod-m) { display: none; }
+:is([data-pods='slim'], [data-pods='stack']) .pod-d { grid-area: d; text-align: right; }
+:is([data-pods='slim'], [data-pods='stack']) .low .pod-d { text-align: left; }
+:is([data-pods='slim'], [data-pods='stack']) .pod .lost { flex-wrap: nowrap; width: fit-content; max-width: 108px; height: 24px; margin-left: auto; overflow: hidden; }
+:is([data-pods='slim'], [data-pods='stack']) .low .pod .lost { margin-left: 0; }
+:is([data-pods='slim'], [data-pods='stack']) .pod .tile.mini { --c: 25px; }
+
+/* 橫放的手機：棋盤兩旁各一小塊 */
+[data-pods='mini'] .arena { display: grid; grid-template-columns: minmax(clamp(44px, 8.7vw, 74px), 1fr) minmax(0, calc((100dvh - 50px) * var(--wide))) minmax(clamp(44px, 8.7vw, 74px), 1fr); grid-template-rows: minmax(0, 1fr); gap: 4px; padding: 0 4px 2px; }
+[data-pods='mini'] .pod-slot { width: min(100%, 92px); }
+[data-pods='mini'] .pod-slot.up { place-self: start; }
+[data-pods='mini'] .pod-slot.low { place-self: end; }
+[data-pods='mini'] .pod { display: grid; justify-items: center; gap: 2px; padding: 5px 3px; text-align: center; }
+[data-pods='mini'] .pod-i { width: min(46px, 92%); height: auto; aspect-ratio: 1; }
+[data-pods='mini'] .pod h3 { justify-content: center; font-size: min(13px, 1.9vw); }
+[data-pods='mini'] .pod h3 .tag { font-size: 11px; padding: 0 5px; }
+[data-pods='mini'] .pod-now { font-size: 11px; padding: 0 4px; }
+[data-pods='mini'] .pod h4 { font-size: 11px; }
+[data-pods='mini'] .pod :is(.pod-n, .say, .pod-t, .lost, .pod-all) { display: none; }
+
+/* 人物卡點開後的完整內容 */
+.pod-x { margin-top: 16px; }
+.pod-x > h4 { margin-bottom: 6px; }
+.pod-x ul { display: grid; gap: 6px; }
+.pod-x li { padding: 7px 12px; border-radius: 10px; background: var(--mist); }
+.pod-x li.on { background: #fff4c9; box-shadow: inset 0 0 0 1.5px var(--signal); }
+.pod-x li .tag { margin-left: 8px; background: var(--signal); }
+.seat-i { display: grid; place-items: center; width: 72px; height: 72px; border-radius: 12px; background: var(--foam); color: var(--sea); }
 .say { font-size: 15px; line-height: 1.55; }
 .say:empty { display: none; }
 .lv, .small { font-size: 14px; line-height: 1.6; }
@@ -115,9 +190,7 @@
 .tab-b { min-height: 120px; }
 
 /* 幕僚 */
-.adv-h { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: center; }
-.adv-h img { width: 72px; height: 72px; border-radius: 14px; }
-.adv-body { display: grid; gap: 10px; margin-top: 12px; }
+.adv-body { display: grid; gap: 10px; }
 .sug { display: grid; gap: 8px; }
 .adv-body > .sug { padding: 14px 16px; border-radius: 14px; background: var(--paper); box-shadow: 0 0 0 2px var(--signal); }
 .sug header { display: flex; align-items: center; gap: 8px; }
@@ -141,6 +214,14 @@
 .st h4 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
 .lost { display: flex; flex-wrap: wrap; gap: 2px; }
 .lost .tile { filter: saturate(.75); }
+.st h4:has(.tag) { justify-content: space-between; }
+.duel { display: grid; grid-template-columns: 2.6em 1.8em 1fr 1.8em; gap: 8px; align-items: center; font-size: 14px; line-height: 1.7; }
+.duel b { text-align: right; }
+.duel b:last-child { text-align: left; }
+.duel i { height: 12px; border-radius: 3px; background: var(--foam); position: relative; overflow: hidden; }
+.duel i::before, .duel i::after { content: ''; position: absolute; top: 0; bottom: 0; }
+.duel i::before { right: calc(50% + 1px); width: calc(var(--a) * 50%); background: var(--flag); }
+.duel i::after { left: calc(50% + 1px); width: calc(var(--b) * 50%); background: var(--blue); }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .sites { display: grid; gap: 5px; font-size: 14px; }
 .sites li { display: flex; align-items: center; gap: 7px; }
@@ -185,14 +266,15 @@
 .quips { display: flex; flex-wrap: wrap; gap: 6px; }
 .quips .btn { padding: 4px 11px; font-weight: 500; }
 
-@media (max-width: 1080px) { .play { grid-template-columns: minmax(0, 1fr) 344px; } }
+@media (max-width: 1439px) { .play { grid-template-columns: minmax(0, 1fr) 320px; } }
 @media (max-width: 860px) {
   .play { display: block; height: auto; min-height: 100dvh; background: var(--mist); }
   .play-l { position: sticky; top: 0; z-index: 10; background: var(--deep); }
   .play-h { min-height: 46px; padding: 0 4px; gap: 0; }
   .play-h .round { white-space: nowrap; }
   .flip { gap: 4px; padding: 6px; font-size: 14px; }
-  .play-board { flex: none; height: var(--board, var(--fit)); padding: 0 2px; }
+  .arena { flex: none; gap: 4px; padding: 0 2px; }
+  .play-board, .arena > .play-board { flex: none; height: var(--board, var(--fit)); padding: 0 2px; }
   .split { position: relative; display: grid; place-items: center; height: 20px; touch-action: none; cursor: row-resize; }
   .split::before { content: ''; position: absolute; inset: -9px 0; }
   .split i { width: 46px; height: 5px; border-radius: 3px; background: #ffffff70; }
@@ -200,11 +282,11 @@
   .play-side { padding: 10px 14px 28px; overflow: visible; gap: 10px; }
   .play-side > .turn { order: -3; position: static; padding: 9px 12px; }
   .play-side > .ctx { order: -2; scroll-margin: calc(var(--board, var(--fit)) + 74px) 0 8px; }
-  .play-side > .ctx.ask { order: -4; } /* 等待確認時緊貼棋盤，按鈕才不會被擠到畫面外 */
+  .play-side > .ctx.ask { order: -6; } /* 等待確認時緊貼棋盤，按鈕才不會被擠到畫面外 */
   .attack { display: grid; gap: 9px; }
   .attack > * + * { margin-top: 0; }
   .attack .guess { order: 1; }
-  .play-side > .seats { order: 9; }
+  .play-side > .pod-slot { order: -5; }
   .play-side > .ctl { order: -1; }
   .k-deploy .play-side > * { order: 0; }
   .bv-port { border-radius: 6px; }
@@ -222,10 +304,11 @@
 @media (max-width: 379px) { .flip-w { display: none; } }
 /* 橫放的手機：棋盤在左、資訊在右 */
 @media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
-  .play { display: grid; grid-template-columns: minmax(0, 1fr) 330px; height: 100dvh; min-height: 0; background: var(--deep); }
+  .play { display: grid; grid-template-columns: minmax(0, 1fr) min(330px, 41vw); height: 100dvh; min-height: 0; background: var(--deep); }
   .play-l { position: static; }
   .play-side > .ctx { scroll-margin: 100px 0 8px; }
-  .play-board { flex: 1; height: auto; padding-bottom: 2px; }
+  .play-board, .arena > .play-board { flex: 1; height: auto; padding: 0 0 2px; }
+  .arena { flex: 1; }
   .split { display: none; }
   .play-side { overflow: auto; background: var(--mist); }
 }

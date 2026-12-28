@@ -18,13 +18,10 @@ export class Adviser {
     this.bio = bioOf(this.G.key, this.id);
     this.voice = voiceOf(this.G.key, this.id);
     this.data = null;
-    this.line = h('p', { class: 'say', text: any(this.voice.staff) });
+    this.line = screen.m.seats[screen.side].say; // 幕僚代表玩家這一方，說的話顯示在棋盤旁的人物卡上
+    this.say('staff');
     this.body = h('div', { class: 'adv-body' });
-    this.el = h('div', { class: 'adv' },
-      h('div', { class: 'adv-h' },
-        h('img', { src: `img/people/${this.id}.webp`, alt: this.bio.name, width: 72, height: 72 }),
-        h('div', null, h('h3', { text: `幕僚　${this.bio.name}` }), this.line)),
-      this.body);
+    this.el = h('div', { class: 'adv' }, this.body);
     ai.open({ key: this.key, game: this.G.key, persona: this.id, seed: screen.m.seed + 77, level: who.level || 'max' }).catch(() => {});
   }
 
@@ -46,7 +43,10 @@ export class Adviser {
       if (this.stamp !== stamp || sc.m.log.length !== n || sc.dead) return;
       this.data = r;
       this.paint();
-      if (r.best) sc.board.suggest([sc.pad.pathOf(r.best.a)]);
+      if (r.best) {
+        sc.board.suggest([sc.pad.pathOf(r.best.a)]);
+        sc.pods.mind(side, r.best.model);
+      }
     } catch (e) {
       console.error('幕僚推算沒有完成', e);
       if (this.stamp !== stamp) return;

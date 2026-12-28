@@ -68,7 +68,7 @@ export function extra(S, side) {
     h('i', { class: `flag s${S.ctl[f.id]}` }), `${f.name} ${FACILITY_NAME[f.kind]}`, f.kind === 'depot' && isCut(S, k) && h('span', { class: 'tag', text: '斷鏈' }))));
   const used = (n) => (S.once[n + side] ? '已用' : '可用');
   return [
-    h('details', { class: 'more' }, h('summary', { text: '設施控制權' }), h('div', { class: 'two' }, site(0), site(1))),
+    h('section', { class: 'st' }, h('h4', { text: '設施控制權' }), h('div', { class: 'two' }, site(0), site(1))),
     side >= 0 && h('p', { class: 'small muted', text: `每局一次的能力：戰場轉令${used(0)}、機降${used(2)}、電子標定${used(4)}。` }),
   ];
 }

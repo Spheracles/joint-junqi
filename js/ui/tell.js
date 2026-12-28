@@ -2,6 +2,13 @@
 import { LOSE, NONE, WIN } from '../core/pieces.js';
 
 export const SIDE_NAME = ['紅軍', '藍軍'];
+export const WINS = ['紅方勝', '藍方勝'];
+
+/** 一次交戰由哪一方得勝；同歸於盡或沒有結果時為 −1。 */
+export const winner = (G, { a, d, r }) => (r === WIN ? G.sideOf(a) : r === LOSE ? G.sideOf(d) : -1);
+/** 交戰結果的說法：分得出勝負時直接寫哪一方勝。 */
+export const fightText = (G, v) => WINS[winner(G, v)] || G.RESULT_NAME[v.r];
+
 const REVEAL = {
   recon: '偵察機翻開', scan: '地形掃描發現', tag: '電子標定', deter: '裝甲威懾現形', shot: '開火暴露身分', flak: '防空火力現形',
   intercept: '攔截現形', chem: '化學偵防發現', drop: '機降暴露身分', mark: '佈污暴露身分', purge: '洗消暴露身分',
@@ -35,7 +42,7 @@ export function resultText(over, name = (k) => SIDE_NAME[k]) {
  * @returns {{text:string, tone:string, cells:number[]}}
  */
 export function tell(G, { ev, side }, V0) {
-  const { FACILITIES, FACILITY_NAME, RESULT_NAME, nameOf, nameOfType } = G;
+  const { FACILITIES, FACILITY_NAME, nameOf, nameOfType } = G;
   const who = (id) => nameOfType(V0.T[id]);
   const parts = [];
   let tone = '';
@@ -51,7 +58,7 @@ export function tell(G, { ev, side }, V0) {
       case 'fight':
         fought = true;
         cells.push(v.from, v.cell);
-        parts.push(`${who(v.a)}攻擊 ${nameOf(v.cell)} 的${who(v.d)}，${RESULT_NAME[v.r]}`);
+        parts.push(`${who(v.a)}攻擊 ${nameOf(v.cell)} 的${who(v.d)}，${fightText(G, v)}`);
         tone = v.r === WIN ? 'win' : v.r === LOSE ? 'lose' : v.r >= NONE ? '' : 'both';
         break;
       case 'reveal':

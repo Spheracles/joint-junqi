@@ -40,7 +40,7 @@ export class DeployScreen {
     this.left = h('p', { class: 'note num', hidden: !o.limit });
     this.go = button(o.ready || '完成佈陣，開始對局', () => this.finish(), 'main big');
     this.slots = h('div', { class: 'row tight' });
-    this.el = h('div', { class: 'play k-deploy' });
+    this.el = h('div', { class: `play k-deploy g-${o.game}` });
     const split = splitBar(this.el, this.board);
     put(this.el,
       h('div', { class: 'play-l' },

@@ -2,7 +2,6 @@
 // 陸軍棋與陸海空全域也共用這一個畫面：規則取自 match.game，畫面上不同的地方取自 skins.js。
 
 import { ai } from '../ai/client.js';
-import { LEVELS } from '../ai/host.js';
 import { voiceOf } from '../data/words.js';
 import { BoardView, flipButton } from './board-view.js';
 import { resetView, splitBar, turnView, wayOf } from './layout.js';
@@ -10,9 +9,9 @@ import { OrderPad } from './orders.js';
 import { Odds, warm } from './odds.js';
 import { Adviser } from './adviser.js';
 import { SIDE_NAME, tell, verdictText } from './tell.js';
-import { tile } from './cards.js';
 import { ask, button, choice, dialog, h, icon, put, s, toast, wait } from './dom.js';
 import { roundsOf } from './match.js';
+import { Pods } from './pods.js';
 import { skinOf } from './skins.js';
 import { dropGame, keepGame } from './saved.js';
 import { addRecord, setSetting, settings } from './store.js';
@@ -83,7 +82,6 @@ export class PlayScreen {
     // 沒有「結束回合」按鈕時，違規次數就放在同一排，省下一列高度
     this.turnCard = h('div', { class: 'turn' }, this.clock,
       h('div', { class: 'turn-m' }, this.turnText, this.chips, !this.endBtn && this.pips), this.endBtn, this.endBtn && this.pips);
-    this.people = h('div', { class: 'seats' }, m.seats.map((seat, k) => this.seatCard(seat, k)));
     this.tabBar = h('div', { class: 'tabs', role: 'tablist' });
     this.tabBody = h('div', { class: 'tab-b' });
     this.soundBtn = h('button', { type: 'button', class: 'iconbtn', onclick: () => this.toggleSound() });
@@ -92,12 +90,15 @@ export class PlayScreen {
     const help = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '規則速查', onclick: () => this.help() }, icon('book'));
     this.flagBtn = this.side >= 0 && h('button', { type: 'button', class: 'iconbtn', 'aria-label': '認輸', onclick: () => this.resign() }, icon('flag'));
     this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }),
-      flipButton(this.board, () => { turnView(); this.board.orient(this.way); }), this.board.toggleButton(), help, this.soundBtn, this.flagBtn);
-    this.el = h('div', { class: `play k-${this.kind}` });
+      flipButton(this.board, () => { turnView(); this.face(); }), this.board.toggleButton(), help, this.soundBtn, this.flagBtn);
+    this.el = h('div', { class: `play k-${this.kind} g-${m.game.key}`, style: { '--wide': 1 / this.board.B.tall } });
+    this.pods = new Pods(this);
+    const arena = h('div', { class: 'arena' }, this.pods.up, h('div', { class: 'play-board' }, this.board.el));
+    const side = h('aside', { class: 'play-side' }, this.exhibit ? this.controls() : null, this.turnCard, this.ctx, this.tabBar, this.tabBody);
+    this.pods.mount(arena, side);
+    this.pods.place(this.way);
     const split = splitBar(this.el, this.board);
-    put(this.el,
-      h('div', { class: 'play-l' }, this.bar, h('div', { class: 'play-board' }, this.board.el), split),
-      h('aside', { class: 'play-side' }, this.people, this.exhibit ? this.controls() : null, this.turnCard, this.ctx, this.tabBar, this.tabBody));
+    put(this.el, h('div', { class: 'play-l' }, this.bar, arena, split), side);
     put(this.root, this.el);
     split.start();
   }
@@ -105,17 +106,10 @@ export class PlayScreen {
   /** 棋盤方向：自己在下；旁觀時跟著視角，沒有指定就由紅軍在下。玩家隨時可以對調。 */
   get way() { return wayOf(this.side >= 0 ? this.side : this.eye); }
 
-  seatCard(seat, k) {
-    const show = seat.persona && (this.exhibit || k !== this.side);
-    const say = h('p', { class: 'say' });
-    seat.say = say;
-    if (!show && this.side >= 0 && !this.hot && k === this.side) return null;
-    const bio = !!seat.persona;
-    return h('div', { class: `seat s${k}` },
-      bio ? h('img', { src: `img/people/${seat.persona}.webp`, alt: '', width: 60, height: 60 }) : h('span', { class: 'seat-i' }, icon('users', 26)),
-      h('div', null,
-        h('h3', null, seat.name, h('span', { class: `tag s${k}`, text: SIDE_NAME[k] })),
-        say, bio && !this.exhibit && h('p', { class: 'muted small lv', text: `棋力：${LEVELS[seat.level || 'max'].name}` })));
+  /** 讓棋盤與兩旁的人物轉到目前的方向。 */
+  face() {
+    this.board.orient(this.way);
+    this.pods.place(this.way);
   }
 
   /** 示範對局的播放控制。 */
@@ -148,7 +142,7 @@ export class PlayScreen {
     const list = [];
     if (this.adviser) list.push(['adv', '幕僚']);
     if (this.o.link) list.push(['net', '連線']);
-    list.push(['state', '戰況'], ['log', this.exhibit ? '解說' : '紀錄']);
+    list.push(['state', '戰況'], ['log', '解說']);
     this.tab ||= list[0][0];
     put(this.tabBar, list.map(([k, name]) => h('button', {
       type: 'button', role: 'tab', class: 'tab', 'aria-selected': String(this.tab === k), onclick: () => { this.tab = k; this.tabs(); },
@@ -181,7 +175,8 @@ export class PlayScreen {
 
   refresh() {
     this.vv = this.m.view(this.hot ? (this.veil ? 'none' : this.side) : this.eye);
-    this.board.orient(this.way); // 同機對戰換手、旁觀換視角時，下方的陣營也跟著換
+    this.face(); // 同機對戰換手、旁觀換視角時，下方的陣營也跟著換
+    this.paintLosses();
     if (!this.busy) this.board.sync(this.vv);
     this.board.showTrace(this.trail);
     this.paintTurn();
@@ -218,7 +213,7 @@ export class PlayScreen {
       this.paintTurn();
       let r;
       try {
-        r = await ai.think({ key: seat.key, V: m.view(side), intel: m.its[side].toJSON(), foeP: m.foeGuess(side), why: this.exhibit, ms: this.speed > 1 ? 700 / this.speed : undefined });
+        r = await ai.think({ key: seat.key, V: m.view(side), intel: m.its[side].toJSON(), foeP: m.foeGuess(side), why: this.exhibit || 'mind', ms: this.speed > 1 ? 700 / this.speed : undefined });
       } catch {
         r = { a: m.game.anyAction(m.S) };
       }
@@ -307,6 +302,7 @@ export class PlayScreen {
     const before = this.vv;
     const side = m.S.side;
     const V = m.view(side);
+    const told = this.hot ? m.view('none') : before; // 同機對戰時雙方都看得到解說，只能寫公開的身分
     const ev = m.act(a);
     if (!ev) return false;
     this.keep(); // 先存檔再播動畫，中途離開也不會漏掉這一步
@@ -319,8 +315,11 @@ export class PlayScreen {
       ai.feel(key.key, ev, key.side).catch(() => {});
     }
     const act = { a, ev, side };
-    const line = tell(m.game, act, before);
-    if (line.text) this.lines.unshift({ ...line, side, round: (V.ply >> 1) + 1, why });
+    const line = tell(m.game, act, told);
+    if (line.text) {
+      this.lines.unshift({ ...line, side, round: (V.ply >> 1) + 1, why: this.exhibit ? why : null });
+      if (a.k !== 'end') this.pods.step(side, line.text);
+    }
     this.mark(a, before, side);
     this.noise(ev);
     this.vv = m.view(this.hot ? side : this.eye);
@@ -328,7 +327,7 @@ export class PlayScreen {
     this.paintTurn();
     const mine = this.side === side;
     if (!mine && line.cells.length) board.reveal(line.cells);
-    if (why && this.exhibit) this.sayWhy(m.seats[side], why);
+    if (why) this.sayWhy(side, why);
     await board.play(ev, this.vv);
     this.busy = false;
     if (this.dead) return true;
@@ -364,7 +363,11 @@ export class PlayScreen {
   // ── 人物的話 ──
   voice(seat, kind) { if (seat.persona && seat.say) seat.say.textContent = any(voiceOf(this.m.game.key, seat.persona)[kind]); }
 
-  sayWhy(seat, why) { put(seat.say, h('span', { class: 'tag', text: why.modelName }), ` ${why.line}`); }
+  /** 剛才這一步由哪個心智模型主導。對局中只有模型與台詞，不含盤面理由，不會洩漏暗棋。 */
+  sayWhy(side, why) {
+    this.pods.mind(side, why.model);
+    this.m.seats[side].say.textContent = why.line;
+  }
 
   chat(ev, side) {
     const { VALUE, sideOf } = this.m.game;
@@ -456,22 +459,36 @@ export class PlayScreen {
   askAdviser(id) { return this.adviser ? button(`問${this.adviser.bio.name}怎麼走`, () => this.adviser.ask(id), 'small', 'spark') : null; }
 
   // ── 分頁內容 ──
+  /** 雙方陣亡的棋子，列在兩旁的人物卡上。看不到身分的一方仍以蓋牌表示。 */
+  paintLosses() {
+    const { m, vv } = this;
+    const { PER_SIDE, TYPES } = m.game;
+    for (const k of [0, 1]) {
+      const T0 = this.eye === 'all' || m.over || (this.side === k && !this.veil) ? m.S.T : vv.T;
+      const gone = [];
+      for (let id = k * PER_SIDE; id < (k + 1) * PER_SIDE; id++) if (m.S.C[id] < 0) gone.push(T0[id]);
+      this.pods.losses(k, gone.sort((a, b) => (a >= TYPES) - (b >= TYPES) || a - b));
+    }
+  }
+
   statePanel() {
     const { m } = this;
-    const { PER_SIDE, TYPES } = m.game;
-    const V = this.vv;
+    const { BRANCH, BRANCH_NAME, PIECE_MAX, sideOf } = m.game;
     const { S } = m;
-    const block = (k) => {
-      const own = this.eye === 'all' || this.side === k || m.over;
-      const T0 = own ? S.T : V.T;
-      const gone = [];
-      for (let id = k * PER_SIDE; id < (k + 1) * PER_SIDE; id++) if (S.C[id] < 0) gone.push(T0[id]);
-      gone.sort((a, b) => (a >= TYPES) - (b >= TYPES) || a - b);
-      return h('section', { class: 'st' },
-        h('h4', null, h('span', { class: `tag s${k}`, text: SIDE_NAME[k] }), ` ${m.seats[k].name}`, h('span', { class: 'muted small num', text: `　陣亡 ${gone.length}／${PER_SIDE}` })),
-        gone.length ? h('div', { class: 'lost' }, gone.map((t) => tile(m.game, t, k, 'mini'))) : h('p', { class: 'small muted', text: '尚無損失。' }));
-    };
-    return h('div', { class: 'state' }, block(this.side >= 0 ? this.side : 0), block(this.side >= 0 ? 1 - this.side : 1), this.skin.extra(S, this.side));
+    // 各軍種還剩幾枚：軍種從蓋牌上就看得出來，不必知道身分
+    const arms = BRANCH_NAME.map(() => ({ left: [0, 0], all: 0 }));
+    for (let id = 0; id < PIECE_MAX; id++) {
+      const arm = arms[BRANCH[S.T[id]]];
+      if (sideOf(id) === 0) arm.all++;
+      if (S.C[id] >= 0) arm.left[sideOf(id)]++;
+    }
+    const sum = (k) => arms.reduce((n, x) => n + x.left[k], 0);
+    const duel = (name, left, all) => h('div', { class: 'duel', role: 'img', 'aria-label': `${name}：紅軍剩 ${left[0]} 枚，藍軍剩 ${left[1]} 枚` },
+      h('span', { text: name }), h('b', { class: 'num', text: left[0] }), h('i', { style: { '--a': left[0] / all, '--b': left[1] / all } }), h('b', { class: 'num', text: left[1] }));
+    return h('div', { class: 'state' },
+      h('section', { class: 'st' }, h('h4', null, h('span', { class: 'tag s0', text: SIDE_NAME[0] }), h('span', { text: '剩餘兵力' }), h('span', { class: 'tag s1', text: SIDE_NAME[1] })),
+        duel('全軍', [sum(0), sum(1)], arms.reduce((n, x) => n + x.all, 0)), arms.length > 1 && arms.map((x, b) => duel(BRANCH_NAME[b], x.left, x.all))),
+      this.skin.extra(S, this.side));
   }
 
   logPanel() {
@@ -566,6 +583,7 @@ export class PlayScreen {
     clearInterval(this.timer);
     this.board.destroy();
     this.adviser?.destroy();
+    this.pods.destroy();
     this.m.seats.forEach((x) => { if (x.key) ai.close(x.key).catch(() => {}); });
     this.o.link?.close?.();
     this.el.remove();

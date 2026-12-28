@@ -59,11 +59,11 @@ export function createHost() {
       return kit.makeFormation(style || kit.people[persona]?.style || {}, mulberry(seed));
     },
 
-    /** 替電腦玩家決定下一步。why 為真時附上理由（只給觀戰解說用，對局中不得外洩）。 */
+    /** 替電腦玩家決定下一步。why 為 true 時附上完整理由（只給觀戰解說用）；為 'mind' 時只說由哪個心智模型主導，不洩漏盤面。 */
     think({ key, why = false, ms = Infinity, ...scene }) {
       const m = get(key);
       const { a, best, ranked } = consider(m, scene, { ms: Math.min(m.lv.ms, ms) });
-      return { a, rolls: ranked.rolls || 0, why: why && best ? m.kit.advice(m.brain, best, m.rand) : null };
+      return { a, rolls: ranked.rolls || 0, why: why && best ? reason(m.kit.advice(m.brain, best, m.rand), why) : null };
     },
 
     /** 幕僚建議：總評、首選與備案；陸海空全域再依軍種分開列出。only 指定只問一枚棋子。 */
@@ -85,6 +85,9 @@ export function createHost() {
     },
   };
 }
+
+/** 對局中只交代心智模型與台詞；行動內容、勝算與盤面理由都不給。 */
+const reason = (x, why) => (why === 'mind' ? { model: x.model, modelName: x.modelName, line: x.line } : x);
 
 /** 一個軍種的首選與備案。 */
 function plan(V, b, ranked, make, joint) {

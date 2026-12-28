@@ -34,9 +34,11 @@ h1 span { margin-left: .35em; font: 500 .42em/1 var(--body); color: var(--soft);
 .hero-t .btn:not(.main):hover { background: #ffffff2e; }
 .hero-t .small { margin-top: 18px; font-size: 15px; color: #cfe6e8; }
 .hero-b { position: absolute; z-index: 1; top: 50%; left: 45%; width: 860px; height: 860px; transform: translateY(-50%) perspective(1700px) rotateX(46deg) rotateZ(-24deg); transform-style: flat; pointer-events: none; }
-.hero-b .bv-rows, .hero-b .bv-cols, .hero-b .bv-corner { visibility: hidden; }
+.hero-b .g-army :is(.bv-rows, .bv-cols, .bv-corner) { visibility: hidden; }
 .hero-b .bv-port { overflow: visible; }
-.hero-b .bv-map { border-radius: 14px; box-shadow: 0 0 0 10px #06303a, 40px 70px 90px #021a20b0; }
+.hero-b .g-army .bv-map { border-radius: 14px; box-shadow: 0 0 0 10px #06303a, 40px 70px 90px #021a20b0; }
+.hero-b .framed { box-shadow: 40px 70px 90px #021a20b0; }
+.hero-b .framed > :is(.bv-rows, .bv-cols, .bv-corner) { position: relative; inset: auto; }
 
 /* 分頁列 */
 .sub-w { position: sticky; top: 56px; z-index: 20; background: var(--mist); border-bottom: 1.5px solid var(--line); }

@@ -22,15 +22,17 @@ const RANGE = [0.3, 0.8];
 export function splitBar(el, board) {
   const { B } = board;
   const key = B.game.key === 'theater' ? 'split' : `split-${B.game.key}`;
-  el.style.setProperty('--fit', `min(${(100 * B.h / B.w).toFixed(1)}vw, ${B.share}svh)`); // 預設高度：棋盤剛好佔滿寬度，但要留位置給指揮欄
+  el.style.setProperty('--fit', `min(${(100 * B.tall).toFixed(1)}vw, ${B.share}svh)`); // 預設高度：棋盤剛好佔滿寬度，但要留位置給指揮欄
   const bar = h('div', { class: 'split', role: 'separator', tabindex: 0, 'aria-orientation': 'horizontal', 'aria-label': '調整棋盤大小', 'aria-valuemin': RANGE[0] * 100, 'aria-valuemax': RANGE[1] * 100 }, h('i'));
   // 以網址列展開時的視窗高度（svh）為準，捲動時棋盤才不會跟著網址列伸縮
   const height = () => document.documentElement.clientHeight;
-  const share = () => bar.previousElementSibling.offsetHeight / height();
+  const share = () => board.el.parentNode.offsetHeight / height();
+  /** 最多能拉到多高：標題列與人物之外，還要看得到指揮欄的開頭。 */
+  const most = () => Math.max(RANGE[0], Math.min(RANGE[1], 1 - (bar.parentNode.offsetHeight - board.el.parentNode.offsetHeight + 86) / height()));
   /** v 是棋盤佔視窗高度的比例；null 為預設大小。 */
   const set = (v) => {
     const whole = board.whole();
-    if (v) el.style.setProperty('--board', `${(Math.max(RANGE[0], Math.min(RANGE[1], v)) * 100).toFixed(2)}svh`);
+    if (v) el.style.setProperty('--board', `${(Math.max(RANGE[0], Math.min(bar.offsetParent ? most() : RANGE[1], v)) * 100).toFixed(2)}svh`);
     else el.style.removeProperty('--board');
     if (!bar.offsetParent) return; // 左右排列的版面用不到
     board.layout();
