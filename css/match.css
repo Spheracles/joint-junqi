@@ -293,6 +293,21 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 .net.off::before { background: var(--flag); }
 .quips { display: flex; flex-wrap: wrap; gap: 6px; }
 .quips .btn { padding: 4px 11px; font-weight: 500; }
+.chat { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.chat-l { display: flex; flex-direction: column; gap: 5px; min-height: 90px; max-height: 240px; margin: 0; padding: 2px; overflow: auto; overscroll-behavior: contain; list-style: none; }
+.chat-l > :first-child { margin-top: auto; }
+.chat-l li { align-self: flex-start; max-width: 85%; padding: 5px 11px; border-radius: 12px 12px 12px 3px; background: var(--mist); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.chat-l .me { align-self: flex-end; border-radius: 12px 12px 3px; background: var(--sea); color: #fff; }
+.chat-l .none { padding: 5px 2px; background: none; color: var(--soft); }
+.tab-b .chat-l li:not(.me, .none) { background: var(--paper); }
+.chat .quips { flex: none; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.chat .quips .btn { flex: none; }
+.chat-f { flex: none; display: flex; gap: 6px; }
+.chat-f input { flex: 1; min-width: 0; min-height: 44px; padding: 4px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); font: 16px/1.4 var(--body); }
+.chat-f .btn { flex: none; min-width: 48px; padding: 4px 10px; }
+.chat + .state { margin-top: 14px; }
+.new { position: relative; }
+.new::after { content: ''; position: absolute; top: 5px; right: 6px; width: 11px; height: 11px; border-radius: 50%; background: var(--flag); box-shadow: 0 0 0 2px #fff; }
 
 @media (max-width: 1439px) { .play { grid-template-columns: minmax(0, 1fr) 320px; } }
 @media (max-width: 860px) {
@@ -380,6 +395,10 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 .pane-b { min-height: 0; overflow: auto; padding: 4px 18px 18px; overscroll-behavior: contain; }
 
 .roomy .turn { position: static; }
+.roomy .ctx { position: relative; }
+.roomy .ctx.idle { display: none; } /* 沒有選取棋子時不佔位置 */
+.ctx-x { position: absolute; top: 4px; right: 4px; z-index: 1; margin: 0; }
+.ctx-x + * { margin-top: 0; padding-right: 34px; }
 .roomy:is(.k-exhibit, .k-replay) .turn:not(.end) { display: none; }
 
 @media (min-width: 861px) { body.playing:has(.roomy) .top { display: none; } }
@@ -394,7 +413,9 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 .wing .play-h { flex-wrap: wrap; min-height: 0; padding: 0; }
 .wing .play-h > * { flex: none; }
 .wing .play-h .grow { flex: 1 0 0; }
-.wing .dock:has(.dock-b:nth-child(4)) .dock-b { flex-basis: 40%; }
+.wing .dock-b { flex: 1 1 0; min-width: 0; padding: 4px 2px; }
+.wing .dock .chips { flex: 1 1 100%; }
+.roomy:is([data-pods='mini'], [data-pods='slim']) .dock .chip:not(.on, .warn) { color: #fff; }
 .wing .turn:not(.end) { grid-template: 'c t b' auto 'c m m' auto 'p p p' auto / 54px 1fr auto; gap: 4px 10px; padding: 10px 12px 8px; }
 .wing .turn-m { display: contents; }
 .wing .turn:not(.end) > .btn { min-height: 44px; }
@@ -403,33 +424,27 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 .wing .turn .chips { grid-area: m; }
 .wing > .ctx, .wing > .tab-b { flex: 0 1 auto; min-height: 76px; overflow: auto; overscroll-behavior: contain; }
 .wing > .ctx.ask { flex: none; max-height: 70%; } /* 等待確認時按鈕一定要看得到，由人物卡讓出位置 */
-.wing > .tab-b { flex: 1 1 0; padding: 12px 14px; border-radius: 14px; background: var(--mist); }
+.wing > .tab-b { flex: 1 1 auto; padding: 12px 14px; border-radius: 14px; background: var(--mist); }
+.wing > .ctx:not(.idle) ~ .tab-b { display: none; } /* 選了棋子就先看棋子，放開後建議會回來 */
+.wing > .chat { flex: 1 1 230px; min-height: 170px; max-height: 340px; margin-top: auto; padding: 12px; border-radius: 14px; background: var(--paper); }
+.wing > .chat .chat-l { flex: 1; min-height: 0; max-height: none; }
 .roomy[data-pods='full'] .arena { grid-template-columns: minmax(196px, 1fr) minmax(0, calc((100dvh - 16px) * var(--wide))) minmax(196px, 1fr); gap: 14px; padding: 8px 14px; }
 .roomy[data-pods='full'] .pod-slot { width: 100%; max-width: none; max-height: none; }
 .roomy[data-pods='full'] .pod-slot.up { flex: 0 1 auto; min-height: 220px; }
 .roomy[data-pods='full'] .wing:has(> .ctx.ask) .pod-slot.up { min-height: 0; }
 .roomy[data-pods='full'] .pod-slot.low { flex: 0 1 auto; min-height: 220px; margin-top: auto; }
-.roomy[data-pods='full'] .pod { display: grid; grid-template-columns: minmax(0, min(23dvh, 100% - 84px)) minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.roomy[data-pods='full'] .pod { display: grid; grid-template-columns: minmax(0, min(23dvh, 100% - 84px)) minmax(0, 1fr); grid-template-rows: repeat(4, max-content) minmax(0, 1fr); }
 .roomy[data-pods='full'] .pod > :not(.pod-i, .pod-a) { grid-column: 1 / -1; }
 .roomy[data-pods='full'] .pod { overflow: hidden; }
 .roomy[data-pods='full'] .pod-i, .roomy[data-pods='full'] .many .pod-i { width: 100%; }
 .roomy[data-pods='full'] .many { grid-template-columns: minmax(0, min(15dvh, 100% - 84px)) minmax(0, 1fr); }
 .roomy[data-pods='full'] .pod .say { min-height: 3em; }
-@media (max-height: 940px) {
-  .roomy[data-pods='full'].k-adviser .pod-slot.low { max-height: 38dvh; }
-  /* 帶幕僚時右欄要放得下建議，肖像縮小、姓名移到旁邊 */
-  .roomy[data-pods='full'].k-adviser .low .pod { grid-template: 'i h' auto 'i a' auto 's s' auto 't t' auto 'd d' minmax(0, 1fr) / 84px minmax(0, 1fr); gap: 4px 10px; }
-  .roomy[data-pods='full'].k-adviser .low .pod-i { grid-area: i; }
-  .roomy[data-pods='full'].k-adviser .low .pod-h { grid-area: h; }
-  .roomy[data-pods='full'].k-adviser .low .pod-a { grid-area: a; }
-  .roomy[data-pods='full'].k-adviser .low .pod .say { grid-area: s; min-height: 0; }
-  .roomy[data-pods='full'].k-adviser .low .pod-m:has(.on) li:not(.on) { display: none; } /* 只列目前採用的；點開人物卡可以看全部 */
-  .roomy[data-pods='full'].k-adviser .low .pod-t { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-}
-
-@media (max-width: 1179px) { .roomy[data-pods='full'] .arena { grid-template-columns: minmax(172px, 1fr) minmax(0, calc((100dvh - 16px) * var(--wide))) minmax(172px, 1fr); gap: 10px; padding: 8px; }
-  .wing .flip > span { display: none; }
-  .wing .dock .dock-b, .wing .dock:has(.dock-b:nth-child(4)) .dock-b { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 5px 0; font-size: 13px; }
+@media (max-width: 1179px) { .roomy[data-pods='full'] .arena { grid-template-columns: minmax(172px, 1fr) minmax(0, calc((100dvh - 16px) * var(--wide))) minmax(172px, 1fr); gap: 10px; padding: 8px; } }
+/* 棋盤兩側的空位很窄時 */
+.wing { container-type: inline-size; }
+@container (max-width: 285px) {
+  .roomy[data-pods='full'] .wing .flip > span { display: none; }
+  .roomy[data-pods='full'] .wing .dock .dock-b { flex-direction: column; gap: 2px; padding: 5px 0; font-size: 13px; }
   .roomy[data-pods='full'] .turn:not(.end) { grid-template: 'c t' auto 'm m' auto 'b b' auto 'p p' auto / 54px 1fr; }
   .roomy[data-pods='full'] .turn:not(.end) > .btn { grid-area: b; }
   .roomy[data-pods='full'] .pod-w { font-size: 17px; }
@@ -467,5 +482,5 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 .roomy[data-pods='stack'] .dock-b { flex-basis: 74px; padding: 4px; }
 .roomy[data-pods='stack'] > .play-side > .dock { order: -1; }
 .roomy[data-pods='stack'].k-exhibit > .play-side > .dock, .roomy[data-pods='stack'].k-replay > .play-side > .dock { order: -4; }
-.roomy[data-pods='stack'] .pane { inset: auto 0 0; width: 100%; max-height: var(--room, 46svh); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+.roomy[data-pods='stack'] .pane { inset: auto 0 var(--kb, 0px); width: 100%; max-height: var(--room, 46svh); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
 .roomy[data-pods='stack'] .pane-h { cursor: default; }

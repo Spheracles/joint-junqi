@@ -1,6 +1,7 @@
 // 大廳：開著同一個頁面的人都在這裡。每個人只公布一份狀態 t，也就是自己所在的棋桌：
 // 等待對手、佈陣、行動紀錄或觀戰，以桌號區分。沒有任何地方會保存這些資料；關閉頁面，狀態就會消失。
 // 在 Claude 裡由平台負責傳遞；公開網站版則改走公共中繼站（relay.js）。
+import { TALK_MAX } from '../ui/chat.js';
 import { newId } from '../ui/match.js';
 import { cleanCfg } from '../ui/setup.js';
 import { VERSION } from './version.js';
@@ -13,6 +14,8 @@ export const isId = (x) => typeof x === 'string' && /^[a-z0-9]{4,12}$/.test(x);
 
 /** 其他人送來的文字一律先清理再使用。 */
 export const cleanName = (x) => str(x, 12) || '玩家';
+/** 聊天訊息：去掉控制字元與會打亂排版方向的字元，保留組合表情符號用的連接字元。 */
+export const cleanTalk = (x) => (typeof x === 'string' ? [...x.slice(0, 400).replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').trim()].slice(0, TALK_MAX).join('') : '');
 export const cleanInfo = (x) => {
   if (!x || typeof x !== 'object' || !isId(x.id)) return null;
   const { names, toks } = x;

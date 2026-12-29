@@ -92,10 +92,14 @@ export class ReplayScreen extends PlayScreen {
 
   finish() { /* 已有結果 */ }
 
-  idleCard() {
+  /** 重播到最後：結果與勝利感言。 */
+  endCard() {
     const { m } = this;
-    if (m.over && m.script) return h('div', { class: 'ctx-in' }, h('p', { class: 'small', text: `結果：${this.o.result || '對局結束'}` }), honorCard(m));
-    return h('p', { class: 'muted small', text: '可以拖曳進度條，或點棋盤上的棋子查看資料。' });
+    return m.over && m.script ? h('div', { class: 'ctx-in' }, h('p', { class: 'small', text: `結果：${this.o.result || '對局結束'}` }), honorCard(m)) : null;
+  }
+
+  idleCard() {
+    return this.endCard() || h('p', { class: 'muted small', text: '可以拖曳進度條，或點棋盤上的棋子查看資料。' });
   }
 
   paintTurn() {

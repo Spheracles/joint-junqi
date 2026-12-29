@@ -9,10 +9,10 @@ import { GAMES } from '../js/core/games.js';
 import { actionsOf, allActions } from '../js/core/rules.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-// 公布在大廳的整份狀態必須小於平台上限 4096 bytes；以最長的暱稱估算
+// 公布在大廳的整份狀態必須小於平台上限 4096 bytes；以最長的暱稱與用滿的聊天額度估算
 const NAME = '諸葛孔明先生的棋友小隊一號';
 const weigh = (table, k, ply) => Buffer.byteLength(JSON.stringify({
-  v: 2, t: { id: 'abcdef', role: 'play', tok: 'abcdefgh', ply, done: 1, quip: { i: 5, t: Date.now() }, info: { ...table.info, names: [NAME.slice(0, 12), NAME.slice(0, 12)], toks: ['abcdefgh', 'abcdefgh'] }, ...table.write(k) },
+  v: 2, t: { id: 'abcdef', role: 'play', tok: 'abcdefgh', ply, done: 1, info: { ...table.info, names: [NAME.slice(0, 12), NAME.slice(0, 12)], toks: ['abcdefgh', 'abcdefgh'] }, ...table.write(k), talk: 'x'.repeat(1400) },
 }));
 /** 局面的完整內容；陸軍棋沒有設施與連動標記。 */
 const digest = (S) => JSON.stringify([[...S.T], [...S.C], [...S.R], S.side, S.ply, [...S.viol], S.over, [...(S.ctl || [])], S.once, S.marks]);
@@ -175,4 +175,19 @@ for (const cfg of [{ game: 'theater', mode: 'joint', rounds: 150, quiet: 150 }, 
   for (const bad of [{ dep: 'zzz', log: 'm|||xx', claims: { a: 1, p1: 'x', p2: -1 } }, { dep: 5, log: 7, claims: [1, 2] }, { log: 'mZ', claims: null }, { log: '\u0000\u0001', resign: 'yes' }, {}]) { t.read(0, bad); t.derive(); }
   assert.equal(t.seats[0].dep, null); assert.equal(t.seats[0].resign, false); assert.equal(Object.keys(t.seats[0].claims).length, 0);
   console.log('異常資料安全');
+}
+// 聊天：先後順序不靠時鐘，外來內容會清理，重複送達不會重複顯示
+{
+  const make = () => new Table({ id: 'x', cfg: { mode: 'joint', rounds: 150, quiet: 40 }, names: ['a', 'b'], toks: ['1', '2'] });
+  const [A, B] = [make(), make()];
+  A.tell(0, ' 你好 '); assert.deepEqual(B.hear(0, A.write(0).talk), ['你好']); assert.deepEqual(B.hear(0, A.write(0).talk), []);
+  B.tell(1, '<b>嗨</b>👨‍👩‍👧'); B.tell(1, '走吧'); A.hear(1, B.write(1).talk); A.tell(0, '好'); B.hear(0, A.write(0).talk);
+  assert.deepEqual(A.talk, B.talk); assert.deepEqual(A.talk.map((m) => m.x), ['你好', '<b>嗨</b>👨‍👩‍👧', '走吧', '好']);
+  assert.equal(A.tell(0, ' \u202e\n '), false);
+  for (const bad of [null, 'x', 5, {}, [null, 3, { n: 'a', x: 'b' }, { n: 9, x: 5 }, { n: 1e10, x: 'z' }, { n: -1, x: 'z' }]]) assert.deepEqual(B.hear(0, bad), []);
+  B.hear(0, [{ n: 50, x: '長'.repeat(999) }]); assert.equal([...B.talk.at(-1).x].length, 60);
+  for (let i = 0; i < 300; i++) A.tell(0, `第${i}句`); assert.equal(A.write(0).talk.length, 20); assert.equal(A.seats[0].talk.length, 200);
+  for (let i = 0; i < 30; i++) A.tell(0, '"'.repeat(60)); assert.ok(JSON.stringify(A.write(0).talk).length <= 1402);
+  for (let i = 0; i < 30; i++) A.tell(0, '字'.repeat(60)); assert.ok(Buffer.byteLength(JSON.stringify(A.write(0).talk)) <= 1402); assert.ok(A.write(0).talk.length >= 6);
+  console.log('聊天內容一致且安全');
 }

@@ -1,7 +1,20 @@
 // 一張線上棋桌：把雙方各自公布的行動，還原成唯一的對局順序。
 // 沒有伺服器裁判，因此每一台裝置都用同一套規則從頭重算，結果必然一致。
 import { gameOf } from '../core/games.js';
+import { cleanTalk } from './lobby.js';
 import { decodeLog, encodeLog } from './codec.js';
+
+const TALK_KEEP = 20; // 每人公布最近幾則訊息，斷線重連或晚一點收到也不會漏掉
+const TALK_SIZE = 1400; // 這些訊息合計最多幾個位元組；連同整局棋譜要在平台的 4096 以內
+const TALK_ALL = 200;
+const bytes = new TextEncoder();
+/** 要公布的聊天訊息：從最新的往前取，直到用完額度。 */
+function recent(talk) {
+  let room = TALK_SIZE;
+  let i = talk.length;
+  while (i > 0 && talk.length - i < TALK_KEEP && (room -= bytes.encode(JSON.stringify(talk[i - 1])).length + 1) >= 0) i--;
+  return i < talk.length ? talk.slice(i) : null;
+}
 
 const orders = (acts) => acts.filter((a) => a.k !== 'relay').length;
 
@@ -10,7 +23,7 @@ export class Table {
   constructor(info) {
     this.info = info;
     this.game = gameOf(info.cfg);
-    this.seats = [0, 1].map(() => ({ dep: null, segs: [], claims: {}, resign: false, here: false, seen: 0, quip: null }));
+    this.seats = [0, 1].map(() => ({ dep: null, segs: [], claims: {}, resign: false, here: false, seen: 0, talk: [] }));
   }
 
   get ready() { return !!(this.seats[0].dep && this.seats[1].dep); }
@@ -49,11 +62,41 @@ export class Table {
     return changed;
   }
 
+  /**
+   * 讀入某一方的聊天訊息。每則為 {n, x}：n 是接在看過的訊息之後的編號，兩台裝置的時鐘不同也能排出同樣的先後。
+   * @returns {string[]} 新的訊息
+   */
+  hear(side, list) {
+    const { talk } = this.seats[side];
+    const news = [];
+    if (!Array.isArray(list)) return news;
+    for (const m of list.slice(-TALK_KEEP)) {
+      const x = cleanTalk(m?.x);
+      if (!x || !Number.isSafeInteger(m.n) || m.n <= (talk.at(-1)?.n || 0) || m.n > 1e9) continue;
+      talk.push({ n: m.n, x });
+      news.push(x);
+    }
+    talk.splice(0, talk.length - TALK_ALL);
+    return news;
+  }
+
+  /** 自己說一句話；沒有內容時回傳 false。 */
+  tell(side, text) {
+    const x = cleanTalk(text);
+    const { talk } = this.seats[side];
+    talk.splice(0, talk.length + 1 - TALK_ALL);
+    if (x) talk.push({ n: 1 + Math.max(...this.seats.map((s) => s.talk.at(-1)?.n || 0)), x });
+    return !!x;
+  }
+
+  /** 雙方的訊息，依先後排列。 */
+  get talk() { return this.seats.flatMap((s, k) => s.talk.map((m) => ({ ...m, k }))).sort((a, b) => a.n - b.n || a.k - b.k); }
+
   /** 要公布的己方狀態。 */
   write(side) {
     const s = this.seats[side];
     return {
-      dep: s.dep, log: encodeLog(s.segs, side, this.game), resign: s.resign || null,
+      dep: s.dep, log: encodeLog(s.segs, side, this.game), resign: s.resign || null, talk: recent(s.talk),
       claims: Object.keys(s.claims).length ? Object.fromEntries(Object.entries(s.claims).map(([n, k]) => [`p${n}`, k])) : null,
     };
   }

@@ -102,6 +102,7 @@ export class PlayScreen {
     const side = h('aside', { class: 'play-side' }, !skin.ROOMY && [this.exhibit && this.controls(), this.turnCard, this.ctx, this.tabBar, this.tabBody]);
     const split = splitBar(this.el, this.board);
     put(this.el, h('div', { class: 'play-l' }, this.bar, arena, split), side);
+    this.talk = this.o.link?.chat();
     if (skin.ROOMY) this.desk = new Desk(this, arena, side);
     this.pods.mount(arena, side);
     this.pods.place(this.way);
@@ -151,20 +152,32 @@ export class PlayScreen {
     }
     const list = [];
     if (this.adviser) list.push(['adv', '幕僚']);
-    if (this.o.link) list.push(['net', '連線']);
+    if (this.o.link) list.push(['net', this.talk ? '聊天' : '連線']);
     list.push(['state', '戰況'], ['log', '解說']);
     this.tab ||= list[0][0];
     put(this.tabBar, list.map(([k, name]) => h('button', {
-      type: 'button', role: 'tab', class: 'tab', 'aria-selected': String(this.tab === k), onclick: () => { this.tab = k; this.tabs(); },
+      type: 'button', role: 'tab', class: `tab${k === 'net' && this.unread ? ' new' : ''}`, 'aria-selected': String(this.tab === k), onclick: () => { this.tab = k; if (k === 'net') this.unread = false; this.tabs(); },
     }, name)));
     this.paintTab();
   }
 
   paintTab() {
     if (this.tab === 'adv') put(this.tabBody, this.adviser.el);
-    else if (this.tab === 'net') put(this.tabBody, this.netPanel ||= this.o.link.panel());
+    else if (this.tab === 'net') {
+      put(this.tabBody, this.talk?.el, this.netPanel ||= this.o.link.panel());
+      this.talk?.end();
+    }
     else if (this.tab === 'state') put(this.tabBody, this.statePanel());
     else put(this.tabBody, this.logPanel());
+  }
+
+  /** 對手傳來訊息：聊天不在眼前時，在按鈕或分頁上標出來。 */
+  rung() {
+    if (this.desk) this.desk.rung();
+    else if (this.tab !== 'net') {
+      this.unread = true;
+      this.tabs();
+    }
   }
 
   // ── 狀態查詢 ──

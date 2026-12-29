@@ -1,6 +1,7 @@
 // 線上對局：開房、入座、佈陣、同步行動、逾時判定、斷線重連與觀戰。
 import { MAX_VIOLATIONS, TURN_SECONDS } from '../core/rules.js';
 import { DeployScreen } from '../ui/deploy.js';
+import { Chat } from '../ui/chat.js';
 import { button, h, put, toast } from '../ui/dom.js';
 import { Match } from '../ui/match.js';
 import { cleanCfg } from '../ui/setup.js';
@@ -18,7 +19,6 @@ const GRACE_GONE = 5000; // 對手已離線時
 const KEEP = 3 * 3600 * 1000;
 const ROOM_KEEP = 30 * 60 * 1000; // 重新整理後，還在等人的房間保留多久
 const NAP = 4000; // 計時器停了這麼久，表示裝置剛從背景或休眠醒來
-export const QUIPS = ['請多指教', '這一步漂亮', '讓我想一下', '好險', '承讓', '再來一局吧'];
 const LINGER = 60000; // 離開後仍保留最後紀錄的時間，讓對手收得到最後一步
 
 /** 邀請連結：對手點開可以入座，坐滿之後點開可以觀戰。Claude 頁面不能帶參數，因此沒有。 */
@@ -219,10 +219,7 @@ export class Online {
       }
       here[k] = true;
       if (k !== this.seat || !sameTab) changed = table.read(k, d) || changed;
-      if (d.quip && Number.isInteger(d.quip.i) && QUIPS[d.quip.i] && d.quip.t !== table.seats[k].quip) {
-        table.seats[k].quip = d.quip.t;
-        if (k !== this.seat) this.speak(k, QUIPS[d.quip.i]);
-      }
+      if (this.seat >= 0 && k !== this.seat) this.listen(k, d.talk); // 觀戰的畫面不顯示聊天
     }
     this.fans = fans;
     table.seats.forEach((s, k) => {
@@ -404,12 +401,12 @@ export class Online {
   }
 
   // ── 公布、保存 ──
-  publish(extra = {}) {
+  publish() {
     if (!this.id || !this.table || this.seat < 0) return;
     const m = this.match;
     lobby.post({
       role: 'play', nick: null, at: null, cfg: null, side: null, tok: this.tok, info: this.table.info,
-      ply: m ? m.S.ply : 0, done: m?.over ? 1 : null, ...this.table.write(this.seat), ...extra,
+      ply: m ? m.S.ply : 0, done: m?.over ? 1 : null, ...this.table.write(this.seat),
     });
   }
 
@@ -428,7 +425,10 @@ export class Online {
     this.nick = cleanName(s.nick);
     this.table = new Table(cleanInfo(s.info));
     this.seat = s.seat;
-    s.both.forEach((w, k) => this.table.read(k, w));
+    s.both.forEach((w, k) => {
+      this.table.read(k, w);
+      this.table.hear(k, w.talk);
+    });
     return true;
   }
 
@@ -480,10 +480,39 @@ export class Online {
     this.set('idle');
   }
 
-  // ── 對手狀態與短語 ──
+  // ── 對手狀態與聊天 ──
   speak(k, text) { const seat = this.match?.seats[k]; if (seat?.say) seat.say.textContent = `「${text}」`; }
 
-  quip(i) { this.publish({ quip: { i, t: Date.now() } }); }
+  /** 對手說的話：記進聊天內容，也顯示在對手的人物旁邊。 */
+  listen(k, list) {
+    const news = this.table.hear(k, list);
+    if (!news.length) return;
+    this.keep();
+    this.paintTalk();
+    if (!this.screen) return;
+    this.speak(k, news.at(-1));
+    this.screen.rung?.();
+    sound.play('pick');
+    flag(`${this.table.info.names[k]}傳來訊息`);
+  }
+
+  /** 自己說一句話。 */
+  talk(text) {
+    if (!this.table || this.seat < 0 || !this.table.tell(this.seat, text)) return;
+    this.publish();
+    this.keep();
+    this.paintTalk();
+  }
+
+  paintTalk() { this.chatBox?.paint(this.table.talk, this.seat); }
+
+  /** 對局畫面裡的聊天；觀戰時沒有。 */
+  chat() {
+    if (this.seat < 0) return null;
+    this.chatBox = new Chat(this.table.info.names[1 - this.seat], (text) => this.talk(text));
+    this.paintTalk();
+    return this.chatBox;
+  }
 
   paintPeers() {
     const { box, table } = this;
@@ -496,7 +525,6 @@ export class Online {
   panel() {
     this.box = h('div', { 'aria-live': 'polite' });
     const el = h('div', { class: 'state' }, this.box,
-      this.seat >= 0 && h('div', { class: 'quips', role: 'group', 'aria-label': '向對手說' }, QUIPS.map((q, i) => button(q, () => { this.quip(i); toast(`已送出「${q}」`); }, 'small'))),
       inviteUrl(this.table.info.id) && button('複製觀戰連結', () => copyInvite(this.table.info.id), 'small', 'copy'),
       h('p', { class: 'small muted', text: this.seat < 0 ? '觀戰期間雙方都是蓋牌，對局結束後亮明。' : `對手逾時 ${GRACE / 1000} 秒仍沒有動作，系統會自動判定；違規 ${MAX_VIOLATIONS} 次即失格。` }));
     this.paintPeers();

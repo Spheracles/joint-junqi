@@ -1,6 +1,6 @@
 // 玩家下令的流程：選棋、看提示、選目的地或目標、確認攻擊。
 // 兩種玩法共用同一套流程；海空軍與特殊能力的部分，只有陸海空全域的棋子才會用到。
-import { button, h, put } from './dom.js';
+import { button, h, icon, put } from './dom.js';
 import { oddsBar, percent, suspectCard } from './cards.js';
 import * as sound from './sound.js';
 
@@ -96,7 +96,9 @@ export class OrderPad {
     this.stop = -1;
     this.pend = null;
     this.drop = null;
+    const again = this.sc.desk && this.sel < 0 && this.look === cell; // 再點一次同一格就收起資料
     this.look = cell;
+    if (again) this.look = -1;
     if (id === this.sel && id >= 0) {
       this.look = -1;
       this.sel = -1;
@@ -149,6 +151,7 @@ export class OrderPad {
 
   commit(a) {
     this.reset(true);
+    this.look = -1;
     this.sc.command(a);
   }
 
@@ -186,9 +189,12 @@ export class OrderPad {
     const { V, sel, sc } = this;
     const y = scrollY; // 卡片換位置時瀏覽器會自動調整捲動位置，因此先記下來
     const card = this.pend ? this.attackCard() : sel >= 0 ? [sc.skin.pieceCard(V, sel, true), this.abilities()] : this.lookCard();
-    sc.ctx.classList.toggle('idle', !card);
+    const end = !card && sc.endCard?.();
+    sc.ctx.classList.toggle('idle', !card && !end);
     sc.ctx.classList.toggle('ask', !!this.pend);
-    put(sc.ctx, card || sc.idleCard());
+    // 陸海空全域平常不佔位置，點了棋子才出現，看完可以關掉
+    if (sc.desk) put(sc.ctx, card && !this.pend && h('button', { type: 'button', class: 'iconbtn ctx-x', 'aria-label': '關閉棋子資料', onclick: () => { this.look = -1; this.reset(); } }, icon('close')), card || end);
+    else put(sc.ctx, card || sc.idleCard());
     this.bring(y);
   }
 
