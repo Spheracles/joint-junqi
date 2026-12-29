@@ -13,6 +13,7 @@ import { SIDE_NAME, tell, verdictText } from './tell.js';
 import { ask, button, choice, dialog, h, icon, put, s, toast, wait } from './dom.js';
 import { roundsOf } from './match.js';
 import { Pods } from './pods.js';
+import { honorCard, partingCard } from './honor.js';
 import { skinOf } from './skins.js';
 import { dropGame, keepGame } from './saved.js';
 import { addRecord } from './store.js';
@@ -56,7 +57,10 @@ export class PlayScreen {
     this.build();
     this.pad = new OrderPad(this);
     this.pad.acts = [];
-    if (o.adviser) this.adviser = new Adviser(this, o.adviser);
+    if (o.adviser) {
+      this.adviser = new Adviser(this, o.adviser);
+      match.staff = o.adviser.persona;
+    }
     match.seats.forEach((seat, k) => {
       if (seat.type !== 'ai') return;
       seat.key = `ai-${match.id}-${k}`;
@@ -305,6 +309,7 @@ export class PlayScreen {
     const told = this.hot ? m.view('none') : before; // 同機對戰時雙方都看得到解說，只能寫公開的身分
     const ev = m.act(a);
     if (!ev) return false;
+    if (why) m.credit(side, why.model);
     this.keep(); // 先存檔再播動畫，中途離開也不會漏掉這一步
     this.o.link?.sent(a, side);
     this.busy = true;
@@ -539,16 +544,19 @@ export class PlayScreen {
     }
     const sc = m.game.scores(m.S);
     const title = over.w < 0 ? '平手' : win === null ? `${SIDE_NAME[over.w]}獲勝` : win ? '你贏了' : '你輸了';
-    const rival = m.seats.find((seat, k) => seat.type === 'ai' && k !== this.side);
+    // 落敗的電腦人物也說一句；平手時由對手發言
+    const last = over.w < 0 ? m.seats.findIndex((seat, k) => seat.type === 'ai' && k !== this.side) : 1 - over.w;
+    const rival = m.seats[last]?.type === 'ai' && m.seats[last];
     const d = dialog(title, [
       h('p', { class: 'big', text: verdictText(over, (k) => `${m.seats[k].name}（${SIDE_NAME[k]}）`) }),
       h('dl', { class: 'facts' },
         h('div', null, h('dt', { text: '回合數' }), h('dd', { class: 'num', text: roundsOf(m.S.ply, over) })),
         h('div', null, h('dt', { text: `紅軍${this.skin.SCORE}` }), h('dd', { class: 'num', text: Math.round(sc[0]) })),
         h('div', null, h('dt', { text: `藍軍${this.skin.SCORE}` }), h('dd', { class: 'num', text: Math.round(sc[1]) }))),
-      rival && h('div', { class: 'parting' }, h('img', { src: `img/people/${rival.persona}.webp`, alt: rival.name, width: 72, height: 72 }), h('p', { class: 'say', text: rival.say.textContent })),
+      honorCard(m),
+      rival && partingCard(rival, last, rival.say.textContent),
       h('p', { class: 'small muted', text: '棋盤上的暗棋已全部亮明，可以關閉這個視窗慢慢看。這局已存入本機，可在「觀戰模式」重播。' }),
-      h('div', { class: 'row end' }, button('看棋盤', () => d.close(), 'ghost'), button('回到選單', () => { d.close(); this.o.onExit(); }),
+      h('div', { class: 'row end done' }, button('看棋盤', () => d.close(), 'ghost'), button('回到選單', () => { d.close(); this.o.onExit(); }),
         this.o.onAgain && button('再來一局', () => { d.close(); this.o.onAgain(); }, 'main')),
     ]);
   }

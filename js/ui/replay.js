@@ -1,6 +1,7 @@
 // 對局重播：沿用對局畫面，加上逐步前進、後退與快轉。
 import { h, icon, put, wait, choice } from './dom.js';
 import { PlayScreen } from './play.js';
+import { honorCard } from './honor.js';
 
 export class ReplayScreen extends PlayScreen {
   /** match 必須由 Match.fromRecord 建立，帶有 script。 */
@@ -93,7 +94,7 @@ export class ReplayScreen extends PlayScreen {
 
   idleCard() {
     const { m } = this;
-    if (m.over && m.script) return h('p', { class: 'small', text: `結果：${this.o.result || '對局結束'}` });
+    if (m.over && m.script) return h('div', { class: 'ctx-in' }, h('p', { class: 'small', text: `結果：${this.o.result || '對局結束'}` }), honorCard(m));
     return h('p', { class: 'muted small', text: '可以拖曳進度條，或點棋盤上的棋子查看資料。' });
   }
 

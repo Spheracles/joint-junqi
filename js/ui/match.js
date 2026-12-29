@@ -14,8 +14,10 @@ export class Match {
    * @param {[string,string]} o.deploys 雙方佈陣字串
    * @param {object} o.cfg 規則設定；game 決定是陸軍棋或陸海空全域
    * @param {Array} o.seats 雙方座位：{type:'human'|'ai'|'remote', name, persona, level}
+   * @param {string} [o.staff] 玩家的幕僚人物
+   * @param {number[][]} [o.used] 雙方五個心智模型至今各主導了幾步，用來決定勝利感言
    */
-  constructor({ id = newId(), kind, deploys, cfg = {}, seats, seed = (Math.random() * 1e9) | 0 }) {
+  constructor({ id = newId(), kind, deploys, cfg = {}, seats, seed = (Math.random() * 1e9) | 0, staff, used }) {
     this.id = id;
     this.kind = kind;
     this.deploys = deploys;
@@ -23,6 +25,8 @@ export class Match {
     this.cfg = { ...this.game.DEFAULT_CONFIG, ...cfg };
     this.seats = seats;
     this.seed = seed;
+    this.staff = staff;
+    this.used = [0, 1].map((k) => [0, 1, 2, 3, 4].map((i) => Number(used?.[k]?.[i]) || 0));
     this.limit = this.game.TURN_SECONDS * 1000;
     this.handlers = {};
     this.reset();
@@ -54,6 +58,9 @@ export class Match {
   left() { return this.clockAt === null ? this.limit : Math.max(0, this.limit - (Date.now() - this.clockAt)); }
 
   get over() { return this.S.over; }
+
+  /** 記下 side 方這一步由第 i 個心智模型主導。 */
+  credit(side, i) { if (i in this.used[side]) this.used[side][i]++; }
 
   view(side) {
     const { viewFor } = this.game;
@@ -109,11 +116,12 @@ export class Match {
       v: 1, id: this.id, kind: this.kind, at: Date.now(), deploys: this.deploys, cfg: this.cfg,
       seats: this.seats.map(({ type, name, persona, level }) => ({ type, name, persona, level })),
       log: this.log.map((e) => this.game.encodeAction(e.a)).join(','), over: this.S.over, ply: this.S.ply,
+      staff: this.staff, used: this.used,
     };
   }
 
   static fromRecord(r, kind = r.kind) {
-    const m = new Match({ id: r.id, kind, deploys: r.deploys, cfg: r.cfg, seats: r.seats });
+    const m = new Match({ id: r.id, kind, deploys: r.deploys, cfg: r.cfg, seats: r.seats, staff: r.staff, used: r.used });
     m.script = r.log ? r.log.split(',').map(m.game.decodeAction) : [];
     return m;
   }

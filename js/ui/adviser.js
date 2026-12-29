@@ -86,7 +86,10 @@ export class Adviser {
   react(a) {
     if (!this.data || a.k === 'end' || a.k === 'time' || a.k === 'relay') return;
     const same = (x) => x && x.a.k === a.k && x.a.p === a.p && x.a.to === a.to && (x.a.tg ?? -1) === (a.tg ?? -1);
-    const hit = same(this.data.best) || this.data.branches.some((b) => b.list.some(same));
+    const { best, branches } = this.data;
+    const hit = [best, ...branches.flatMap((b) => b.list)].find(same);
+    const lead = hit || best; // 沒有採納時，仍算幕僚當時主張的那個心智模型
+    if (lead) this.sc.m.credit(this.sc.side, lead.model);
     this.say(hit ? 'follow' : 'ignore');
   }
 

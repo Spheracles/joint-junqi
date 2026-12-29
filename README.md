@@ -59,7 +59,7 @@
 
 - `js/core/`：棋盤、棋子、規則引擎、情報推理；陸軍棋的部分在 `army/`
 - `js/ai/`：AI 大腦、11 位人物的權重與心智模型、佈陣、建議說明；陸軍棋的部分在 `army/`
-- `js/data/`：規則文字、人物介紹、台詞、示範棋譜；陸軍棋的部分在 `army/`
+- `js/data/`：規則文字、人物介紹、台詞、勝利感言、示範棋譜；陸軍棋的部分在 `army/`
 - `js/net/`：線上對戰（中繼站、大廳、棋桌、棋譜編碼）。連線內容的格式有變時，把 `version.js` 的數字加一，新舊頁面才不會配對在一起
 - `js/model/`：棋子的立體模型，全部由程式即時產生，沒有圖檔。`people.js` 是官兵，`craft.js` 是車輛、火炮、軍艦與飛機，`acts.js` 是每種棋子交戰的動作，`gl.js` 是 WebGL 2 繪圖器
 - `js/ui/`：各分頁與對局畫面。棋盤的版面在 `boards.js`，棋盤兩旁的代表人物在 `pods.js`，交戰的動畫與特效在 `duel.js`；美術圖鑑在 `gallery.js` 與 `viewer.js`，背景音樂在 `music.js`
@@ -82,6 +82,7 @@
     node test/intel.mjs
     node test/random.mjs
     node test/art.mjs
+    node test/speeches.mjs
     node test/advice.mjs 0 30 theater
     node test/advice.mjs 0 30 army
     node test/arena.mjs 12 test/set_personas.mjs
