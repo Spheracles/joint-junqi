@@ -49,7 +49,8 @@ export function dropTab(name) {
 }
 
 export const settings = {
-  sound: true,
+  sound: true, // 音效
+  music: true, // 背景音樂
   ...load('settings', {}),
 };
 export const setSetting = (k, v) => {

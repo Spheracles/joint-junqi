@@ -125,6 +125,19 @@ input:focus, textarea:focus, select:focus { outline: 3px solid color-mix(in srgb
 .dlg-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 12px 8px 24px; }
 .dlg-h h2 { font-size: 30px; }
 .dlg-b { padding: 4px 24px 24px; overflow: auto; }
+/* 聲音設定 */
+.mix { width: min(400px, calc(100vw - 28px)); }
+.mix .dlg-b { display: grid; gap: 8px; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 56px; padding: 6px 0; border: 0; background: none; text-align: left; line-height: 1.45; }
+.switch strong { display: block; font-size: 17px; }
+.switch i { flex: none; position: relative; width: 52px; height: 30px; border-radius: 15px; background: #8ba5a8; transition: background .15s; }
+.switch i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: translate .15s; }
+.switch[aria-checked='true'] i { background: var(--sea); }
+.switch[aria-checked='true'] i::after { translate: 22px 0; }
+.dial { display: flex; align-items: center; gap: 14px; min-height: 44px; }
+.dial span { flex: none; }
+.dial input { flex: 1; min-width: 0; accent-color: var(--sea); }
+body.playing .top .sound-b { display: none; }
 #toast {
   position: fixed; left: 50%; width: max-content; bottom: 86px; z-index: 90; max-width: min(92vw, 520px); padding: 11px 20px; border-radius: 12px; background: var(--deep); color: #fff; font-weight: 500;
   opacity: 0; translate: -50% 12px; pointer-events: none; transition: opacity .2s, translate .2s;
@@ -150,6 +163,7 @@ input:focus, textarea:focus, select:focus { outline: 3px solid color-mix(in srgb
   body.playing { padding-bottom: 0; }
   body.playing .top, body.playing .nav { display: none; }
 }
+@media (max-width: 330px) { .nav { padding-inline: 0; } .nav a { font-size: 12px; letter-spacing: -.02em; } }
 /* 橫放的手機高度很矮，分頁列改放在頂端 */
 @media (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
   .brand { margin-right: 8px; }

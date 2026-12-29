@@ -154,7 +154,9 @@ export class OrderPad {
 
   /** 依目前狀態更新棋盤提示與資訊卡。 */
   draw() {
-    const { V, sel } = this;
+    const { V } = this;
+    if (this.sel >= 0 && V.T[this.sel] >= this.G.TYPES) this.reset(true); // 換手後看不到原本選的那一枚
+    const { sel } = this;
     const board = this.sc.board;
     if (sel < 0) {
       board.hint({ sel: this.look >= 0 && this.V.at[this.look] >= 0 ? this.look : -1 });

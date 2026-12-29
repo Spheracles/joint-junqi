@@ -4,12 +4,14 @@ import { gameOf } from './core/games.js';
 import { BIOS } from './data/bios.js';
 import { $, ask, button, h, icon, put, toast } from './ui/dom.js';
 import { DeployScreen } from './ui/deploy.js';
+import { galleryPage } from './ui/gallery.js';
 import { makeHero } from './ui/hero.js';
 import { resetView } from './ui/layout.js';
 import { Match } from './ui/match.js';
 import { mode, setMode } from './ui/mode.js';
 import { overviewPage } from './ui/overview.js';
 import { ORDER, openPerson, peoplePage } from './ui/people.js';
+import { score, soundButton } from './ui/music.js';
 import { PlayScreen } from './ui/play.js';
 import { ReplayScreen } from './ui/replay.js';
 import { lastGame, unfinished } from './ui/saved.js';
@@ -23,7 +25,7 @@ import { resultOf, watchPage } from './ui/watch.js';
 import { isId } from './net/lobby.js';
 import { Online } from './net/online.js';
 
-const NAV = [['overview', '遊戲概覽', 'book'], ['pve', '人機對戰', 'target'], ['pvp', '玩家對戰', 'users'], ['watch', '觀戰模式', 'eye'], ['people', '人物介紹', 'flag']];
+const NAV = [['overview', '遊戲概覽', 'book'], ['pve', '人機對戰', 'target'], ['pvp', '玩家對戰', 'users'], ['watch', '觀戰模式', 'eye'], ['people', '人物介紹', 'flag'], ['gallery', '美術圖鑑', 'frame']];
 const stage = $('#v-match');
 const liveLink = $('.live-link');
 const pages = {};
@@ -175,6 +177,7 @@ const make = {
   pvp: (root) => pvpPage(root, app),
   watch: (root) => watchPage(root, app),
   people: (root) => peoplePage(root, go),
+  gallery: (root) => galleryPage(root),
   match: () => null,
 };
 
@@ -197,6 +200,9 @@ function route() {
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v === root));
   document.querySelectorAll('.nav a').forEach((a) => (a.hash === `#${page}` ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   document.body.classList.toggle('playing', page === 'match');
+  const tab = $('.nav [aria-current]');
+  if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - 60; // 分頁列放不下時，讓目前這一頁露出來
+  score({ match: 'battle', gallery: 'gallery', people: 'people' }[page] || 'home');
   liveLink.hidden = page === 'match' || !screen;
   const opts = pending;
   pending = null;
@@ -204,9 +210,11 @@ function route() {
   if (page === 'overview' && sub) pages.overview.show?.(sub, true);
   else scrollTo(0, 0);
   if (page === 'people' && ORDER.includes(sub)) openPerson(sub, go);
+  if (page === 'gallery' && sub) pages.gallery.show(sub);
   setTitle(page === 'overview' || page === 'match' ? '聯合軍棋' : `${NAV.find((x) => x[0] === page)[1]}｜聯合軍棋`);
 }
 
+liveLink.after(soundButton());
 put($('.nav'), NAV.map(([k, name, ic]) => h('a', { href: `#${k}` }, icon(ic, 22), name)));
 addEventListener('hashchange', route);
 route();

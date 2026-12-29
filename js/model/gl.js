@@ -93,7 +93,7 @@ function ortho(dir, at, w, h, deep) {
 }
 const unit = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
 const EYE_UP = 27; // 視線俯角
-const EYE = unit([0, Math.sin((EYE_UP * Math.PI) / 180), Math.cos((EYE_UP * Math.PI) / 180)]);
+const eyeAt = (up) => unit([0, Math.sin((up * Math.PI) / 180), Math.cos((up * Math.PI) / 180)]);
 const KEY = unit([-0.55, 1.0, 0.72]);
 // 天光方向：平均撒在上半球，略偏向玩家這一側
 const DIRS = Array.from({ length: SKY }, (_, i) => {
@@ -143,7 +143,6 @@ class Painter {
     this.sky = DIRS.map((d) => ortho(d, MID, REACH, REACH, 4));
     this.skies = new Float32Array(this.sky.flatMap((m) => [...m]));
     this.dirs = new Float32Array(DIRS.flat());
-    this.views = {};
     this.mats = new Float32Array(16 * PARTS);
     const quad = gl.createVertexArray();
     gl.bindVertexArray(quad);
@@ -228,12 +227,14 @@ class Painter {
    * 畫一枚模型到共用畫布，回傳那個畫布。
    * @param {object} m 模型
    * @param {number} w 寬（像素）；高依固定比例
-   * @param {object} o {act 動作, line 描邊粗細, alpha 透明度, hurt 受擊的紅光, floor 是否畫影子, room 畫面比平常寬幾倍, sink 低於這個高度的部位不畫（底座除外，用來沉沒）, quick 省略天光的影子}
+   * @param {object} o {act 動作, line 描邊粗細, alpha 透明度, hurt 受擊的紅光, floor 是否畫影子, room 畫面比平常寬幾倍, sink 低於這個高度的部位不畫（底座除外，用來沉沒）, quick 省略天光的影子, up 視線的俯角}
    */
-  draw(m, w, { act = null, line = 0.012, alpha = 1, hurt = 0, floor = true, room = 1, sink = -9, quick = false } = {}) {
+  draw(m, w, { act = null, line = 0.012, alpha = 1, hurt = 0, floor = true, room = 1, sink = -9, quick = false, up = EYE_UP } = {}) {
     const { gl, canvas } = this;
     const h = Math.round((w * TALL) / WIDE);
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const eye = eyeAt(up);
+    const view = this.view = ortho(eye, LOOK, WIDE * room, TALL * room, 6);
     this.load(m);
     this.joints(m, act);
     gl.enable(gl.DEPTH_TEST);
@@ -264,7 +265,7 @@ class Painter {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     const light = (u) => {
-      gl.uniformMatrix4fv(u.uVP, false, this.views[room] ||= ortho(EYE, LOOK, WIDE * room, TALL * room, 6));
+      gl.uniformMatrix4fv(u.uVP, false, view);
       gl.uniform1i(u.uShade, 0);
       gl.uniformMatrix4fv(u.uK, false, this.key);
       gl.uniformMatrix4fv(u.uS, false, this.skies);
@@ -272,7 +273,6 @@ class Painter {
       gl.uniform3fv(u.uKey, KEY);
       gl.uniform1f(u.uAlpha, alpha);
     };
-    this.room = room;
     if (floor && !quick) {
       gl.useProgram(this.floor.p);
       light(this.floor.u);
@@ -285,7 +285,7 @@ class Painter {
     gl.useProgram(this.main.p);
     light(u);
     gl.uniformMatrix4fv(u.uM, false, this.mats);
-    gl.uniform3fv(u.uEye, EYE);
+    gl.uniform3fv(u.uEye, eye);
     gl.uniform1f(u.uHurt, hurt);
     gl.uniform1f(u.uQuick, quick ? 1 : 0);
     gl.uniform1f(u.uSink, sink);
@@ -306,7 +306,7 @@ class Painter {
   spot({ part, at }) {
     const m = this.mats.subarray(part * 16, part * 16 + 16);
     const p = [0, 1, 2].map((r) => m[r] * at[0] + m[4 + r] * at[1] + m[8 + r] * at[2] + m[12 + r]);
-    const v = this.views[this.room];
+    const v = this.view;
     return [0, 1].map((r) => v[r] * p[0] + v[4 + r] * p[1] + v[8 + r] * p[2] + v[12 + r]).map((q, r) => (r ? 0.5 - q / 2 : 0.5 + q / 2));
   }
 }

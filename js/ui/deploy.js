@@ -11,6 +11,7 @@ import { resetView, splitBar, turnView, wayOf } from './layout.js';
 import { SKINS } from './skins.js';
 import { SIDE_NAME } from './tell.js';
 import { load, save } from './store.js';
+import { soundButton } from './music.js';
 import * as sound from './sound.js';
 
 const seed = () => (Math.random() * 4294967296) >>> 0;
@@ -46,7 +47,7 @@ export class DeployScreen {
     put(this.el,
       h('div', { class: 'play-l' },
         h('div', { class: 'play-h' }, button('返回', () => o.onBack(), 'ghost small dark', 'back'), h('span', { class: 'round', text: o.title }), h('span', { class: 'grow' }),
-          flipButton(this.board, () => { turnView(); this.board.orient(wayOf(o.side)); }), lookButton(), this.board.toggleButton()),
+          flipButton(this.board, () => { turnView(); this.board.orient(wayOf(o.side)); }), lookButton(), this.board.toggleButton(), soundButton()),
         h('div', { class: 'play-board' }, this.board.el), split),
       h('aside', { class: 'play-side' },
         h('div', { class: 'dep-h' }, h('h2', { text: '佈陣' }), h('span', { class: `tag s${o.side}`, text: `${SIDE_NAME[o.side]}・${o.side ? '後手' : '先手'}` }),

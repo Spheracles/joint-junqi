@@ -3,14 +3,22 @@ import { settings } from './store.js';
 
 let ctx = null;
 let out = null; // 所有聲音都先經過壓縮，連發加上爆炸時才不會破音
+const heard = new Set();
+/** 開始能夠（或暫時不能）出聲時通知；背景音樂靠它知道什麼時候可以播放。 */
+export const onAudio = (fn) => { heard.add(fn); if (ctx) fn(ctx); };
 export function unlock() {
   try {
     if (!ctx) {
       ctx = new (window.AudioContext || window.webkitAudioContext)();
       out = ctx.createDynamicsCompressor();
       out.connect(ctx.destination);
+      ctx.onstatechange = () => {
+        if (ctx.state !== 'running') GESTURES.forEach((k) => addEventListener(k, wake, true)); // 被來電之類的事打斷後，等下一次點擊再恢復
+        heard.forEach((fn) => fn(ctx));
+      };
+      heard.forEach((fn) => fn(ctx));
     }
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
   } catch { /* 沒有音效也能玩 */ }
 }
 // 觸控時要到手指放開才算玩家的動作，所以按下、放開都試，直到真的發得出聲音為止

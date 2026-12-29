@@ -170,10 +170,11 @@ const cap = (v) => v[0].toUpperCase() + v.slice(1);
  * @param {number} [o.speed] 播放速度
  * @param {boolean} [o.loud] 是否播放音效
  * @param {boolean} [o.vague] 音效不能透露棋種
+ * @param {boolean} [o.veil] 是否壓暗背後的畫面
  * @param {() => void} [o.onHit] 命中的瞬間
  * @returns {{done:Promise<void>, skip:() => void}}
  */
-export function duel(canvas, { unit, a, d, r, speed = 1, loud = true, vague = false, onHit = () => {} }) {
+export function duel(canvas, { unit, a, d, r, speed = 1, loud = true, vague = false, veil: dim = true, onHit = () => {} }) {
   const g = painter();
   const dpr = min(2, devicePixelRatio || 1);
   const [W, H] = SPAN.map((v) => v * unit);
@@ -372,7 +373,7 @@ export function duel(canvas, { unit, a, d, r, speed = 1, loud = true, vague = fa
     c.setTransform(1, 0, 0, 1, 0, 0);
     c.clearRect(0, 0, canvas.width, canvas.height);
     // 壓暗背後的棋盤，讓雙方跳出來
-    const veil = clamp(t / 0.12) * clamp((end - t) / 0.13);
+    const veil = dim ? clamp(t / 0.12) * clamp((end - t) / 0.13) : 0;
     c.save();
     c.translate(middle * U, ground * 0.66 * U);
     c.scale(1, SPAN[1] / SPAN[0]);

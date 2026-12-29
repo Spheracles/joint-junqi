@@ -18,6 +18,8 @@
 - **觀戰模式**：看線上對局、AI 示範對局，或重播自己的棋譜。
 - 對戰畫面上下分割：開局時自己在下、對手在上，隨時可以按「紅藍對調」交換位置。
 - 棋子有「文字」與「模型」兩種樣子，對局中隨時可以切換。模型方式時，滑鼠移到棋子上（手機點一下）會顯示名稱與軍階，吃子時依棋種演出不同的動畫與音效；還沒公開的敵棋一律蓋著，不會透露身分。
+- **美術圖鑑**：紅藍雙方每個棋子的平面美術圖，和棋盤上的 3D 模型並排欣賞。模型可以轉動、拉近，也能看交戰時的動作。軍旗沒有單獨的原圖，模型依陣營徽章另外設計。
+- 主頁、人物介紹、美術圖鑑與戰鬥畫面各有一首背景音樂。按喇叭圖示可以分別開關背景音樂與音效，並調整音樂音量。
 - 每回合限時 60 秒，時間到仍未下令記違規一次，兩次即失格。
 
 人物台詞與棋風是依資料製作的遊戲化模擬，不是歷史人物的原話或本人意見。
@@ -53,16 +55,22 @@
 
 ## 目錄
 
-`index.html`、`css/`、`js/` 與 `img/` 就是整個網站，推送到 `main` 後由 GitHub Pages 自動更新。
+`index.html`、`css/`、`js/`、`img/` 與 `audio/` 就是整個網站，推送到 `main` 後由 GitHub Pages 自動更新。
 
 - `js/core/`：棋盤、棋子、規則引擎、情報推理；陸軍棋的部分在 `army/`
 - `js/ai/`：AI 大腦、11 位人物的權重與心智模型、佈陣、建議說明；陸軍棋的部分在 `army/`
 - `js/data/`：規則文字、人物介紹、台詞、示範棋譜；陸軍棋的部分在 `army/`
 - `js/net/`：線上對戰（中繼站、大廳、棋桌、棋譜編碼）。連線內容的格式有變時，把 `version.js` 的數字加一，新舊頁面才不會配對在一起
 - `js/model/`：棋子的立體模型，全部由程式即時產生，沒有圖檔。`people.js` 是官兵，`craft.js` 是車輛、火炮、軍艦與飛機，`acts.js` 是每種棋子交戰的動作，`gl.js` 是 WebGL 2 繪圖器
-- `js/ui/`：各分頁與對局畫面。棋盤的版面在 `boards.js`，棋盤兩旁的代表人物在 `pods.js`，交戰的動畫與特效在 `duel.js`
+- `js/ui/`：各分頁與對局畫面。棋盤的版面在 `boards.js`，棋盤兩旁的代表人物在 `pods.js`，交戰的動畫與特效在 `duel.js`；美術圖鑑在 `gallery.js` 與 `viewer.js`，背景音樂在 `music.js`
+- `img/art/`：縮小成網頁大小的美術圖，紅藍各一個資料夾；檔名與說明的對照在 `js/data/art.js`
+- `audio/`：四首背景音樂
 - `test/`：規則、情報、連線、幕僚建議與 AI 對抗測試
-- `tools/`：棋盤底圖（`paint_board.py` 與 `paint_army.py`）、示範棋譜、提示範例的產生程式，本機伺服器與中繼站檢查
+- `tools/`：棋盤底圖（`paint_board.py` 與 `paint_army.py`）、示範棋譜、提示範例與背景音樂（`make_music.py`）的產生程式，本機伺服器與中繼站檢查
+
+## 背景音樂
+
+四首曲子都是為這個遊戲寫的，樂譜就在 `tools/make_music.py`：主頁《兩岸旌旗》、美術圖鑑《展間裡的音樂盒》、人物介紹《卷中人》、戰鬥畫面《一步一分鐘》。戰鬥曲的主題是主頁旋律的小調版本。演奏使用 FluidSynth 與 Frank Wen 製作的 FluidR3 GM 音色庫（MIT 授權）。
 
 ## 測試
 
@@ -73,6 +81,7 @@
     node test/relay.mjs
     node test/intel.mjs
     node test/random.mjs
+    node test/art.mjs
     node test/advice.mjs 0 30 theater
     node test/advice.mjs 0 30 army
     node test/arena.mjs 12 test/set_personas.mjs

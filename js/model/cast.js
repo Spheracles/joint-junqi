@@ -2,7 +2,7 @@
 // 模型只在第一次用到時建立；棋盤上的棋子是事先畫好的小圖，所以上百枚棋子也不會拖慢畫面。
 
 import { MODELS } from './craft.js';
-import { TALL, WIDE, painter } from './gl.js';
+import { BASE_AT, TALL, WIDE, painter } from './gl.js';
 import { Kit } from './kit.js';
 import { PAINTS } from './paints.js';
 import { PEOPLE } from './people.js';
@@ -138,6 +138,31 @@ export function paint(canvas, name, side, w, done = () => {}) {
   };
   if (sprites.has(key)) { put(); return; }
   jobs.push(put);
+  if (!busy) { busy = true; setTimeout(work, 0); }
+}
+
+/** 畫一張較大的靜態圖，畫完就不再保留；給美術圖鑑用，才不會佔用大量記憶體。 */
+export function still(canvas, name, side, w, done = () => {}) {
+  jobs.push(() => {
+    if (!canvas.isConnected) return;
+    let c;
+    try { c = shrink(painter().draw(meshOf(name, side), w * 2, { line: 0.012, floor: false, act: { root: [0, 0, 0, 0, turnOf(name, side), 0] } }), w); } catch (e) { console.warn(e); return; }
+    canvas.width = c.width;
+    canvas.height = c.height;
+    const x = canvas.getContext('2d');
+    // 影子只畫底座下方的一圈，才不會在畫面邊緣被切斷
+    x.save();
+    x.translate(w * 0.53, c.height * (BASE_AT + 0.02));
+    x.scale(1, 0.46);
+    const g = x.createRadialGradient(0, 0, w * 0.2, 0, 0, w * 0.46);
+    g.addColorStop(0, 'rgba(20, 30, 40, .5)');
+    g.addColorStop(1, 'rgba(20, 30, 40, 0)');
+    x.fillStyle = g;
+    x.fillRect(-w, -w, w * 2, w * 2);
+    x.restore();
+    x.drawImage(c, 0, 0);
+    done();
+  });
   if (!busy) { busy = true; setTimeout(work, 0); }
 }
 

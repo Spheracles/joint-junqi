@@ -15,7 +15,8 @@ import { roundsOf } from './match.js';
 import { Pods } from './pods.js';
 import { skinOf } from './skins.js';
 import { dropGame, keepGame } from './saved.js';
-import { addRecord, setSetting, settings } from './store.js';
+import { addRecord } from './store.js';
+import { soundButton } from './music.js';
 import * as sound from './sound.js';
 
 const any = (list) => list[Math.floor(Math.random() * list.length)];
@@ -85,13 +86,11 @@ export class PlayScreen {
       h('div', { class: 'turn-m' }, this.turnText, this.chips, !this.endBtn && this.pips), this.endBtn, this.endBtn && this.pips);
     this.tabBar = h('div', { class: 'tabs', role: 'tablist' });
     this.tabBody = h('div', { class: 'tab-b' });
-    this.soundBtn = h('button', { type: 'button', class: 'iconbtn', onclick: () => this.toggleSound() });
-    this.paintSound();
     const quit = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '離開對局', onclick: () => this.leave() }, icon('door'));
     const help = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '規則速查', onclick: () => this.help() }, icon('book'));
     this.flagBtn = this.side >= 0 && h('button', { type: 'button', class: 'iconbtn', 'aria-label': '認輸', onclick: () => this.resign() }, icon('flag'));
     this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }),
-      flipButton(this.board, () => { turnView(); this.face(); }), lookButton(), this.board.toggleButton(), help, this.soundBtn, this.flagBtn);
+      flipButton(this.board, () => { turnView(); this.face(); }), lookButton(), this.board.toggleButton(), help, soundButton(), this.flagBtn);
     this.el = h('div', { class: `play k-${this.kind} g-${m.game.key}`, style: { '--wide': 1 / this.board.B.tall } });
     this.pods = new Pods(this);
     const arena = h('div', { class: 'arena' }, this.pods.up, h('div', { class: 'play-board' }, this.board.el));
@@ -571,16 +570,6 @@ export class PlayScreen {
       if (!ok || this.dead) return;
     }
     this.o.onExit();
-  }
-
-  toggleSound() {
-    setSetting('sound', !settings.sound);
-    this.paintSound();
-  }
-
-  paintSound() {
-    this.soundBtn.setAttribute('aria-label', settings.sound ? '關閉音效' : '開啟音效');
-    put(this.soundBtn, icon(settings.sound ? 'sound' : 'mute'));
   }
 
   async help() {
