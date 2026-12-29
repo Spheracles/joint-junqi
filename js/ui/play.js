@@ -13,6 +13,7 @@ import { SIDE_NAME, tell, verdictText } from './tell.js';
 import { ask, button, choice, dialog, h, icon, put, s, toast, wait } from './dom.js';
 import { roundsOf } from './match.js';
 import { Pods } from './pods.js';
+import { Desk } from './desk.js';
 import { honorCard, partingCard } from './honor.js';
 import { skinOf } from './skins.js';
 import { dropGame, keepGame } from './saved.js';
@@ -95,14 +96,15 @@ export class PlayScreen {
     this.flagBtn = this.side >= 0 && h('button', { type: 'button', class: 'iconbtn', 'aria-label': '認輸', onclick: () => this.resign() }, icon('flag'));
     this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }),
       flipButton(this.board, () => { turnView(); this.face(); }), lookButton(), this.board.toggleButton(), help, soundButton(), this.flagBtn);
-    this.el = h('div', { class: `play k-${this.kind} g-${m.game.key}`, style: { '--wide': 1 / this.board.B.tall } });
+    this.el = h('div', { class: `play k-${this.kind} g-${m.game.key}${skin.ROOMY ? ' roomy' : ''}`, style: { '--wide': 1 / this.board.B.tall } });
     this.pods = new Pods(this);
     const arena = h('div', { class: 'arena' }, this.pods.up, h('div', { class: 'play-board' }, this.board.el));
-    const side = h('aside', { class: 'play-side' }, this.exhibit ? this.controls() : null, this.turnCard, this.ctx, this.tabBar, this.tabBody);
-    this.pods.mount(arena, side);
-    this.pods.place(this.way);
+    const side = h('aside', { class: 'play-side' }, !skin.ROOMY && [this.exhibit && this.controls(), this.turnCard, this.ctx, this.tabBar, this.tabBody]);
     const split = splitBar(this.el, this.board);
     put(this.el, h('div', { class: 'play-l' }, this.bar, arena, split), side);
+    if (skin.ROOMY) this.desk = new Desk(this, arena, side);
+    this.pods.mount(arena, side);
+    this.pods.place(this.way);
     put(this.root, this.el);
     split.start();
   }
@@ -143,6 +145,10 @@ export class PlayScreen {
   paintPlay() { put(this.playBtn, icon(this.paused ? 'play' : 'pause'), h('span', { text: this.paused ? '播放' : '暫停' })); }
 
   tabs() {
+    if (this.desk) { // 沒有分頁：幕僚的建議直接列出，其餘在彈出視窗裡
+      if (this.adviser) put(this.tabBody, this.adviser.el);
+      return;
+    }
     const list = [];
     if (this.adviser) list.push(['adv', '幕僚']);
     if (this.o.link) list.push(['net', '連線']);
@@ -184,7 +190,8 @@ export class PlayScreen {
     if (!this.busy) this.board.sync(this.vv);
     this.board.showTrace(this.trail);
     this.paintTurn();
-    if (this.tab !== 'adv' && this.tab !== 'net') this.paintTab();
+    if (this.desk) this.desk.refresh();
+    else if (this.tab !== 'adv' && this.tab !== 'net') this.paintTab();
     this.pad.draw();
   }
 
@@ -443,6 +450,7 @@ export class PlayScreen {
     const { m } = this;
     const { S } = m;
     const { MAX_VIOLATIONS } = m.game;
+    this.desk?.turn();
     if (m.over && !m.script) {
       this.roundText.textContent = `第 ${roundsOf(S.ply, S.over)} 回合`;
       this.paintEnd();
@@ -452,7 +460,7 @@ export class PlayScreen {
     const mine = S.side === this.side && seat.type === 'human';
     this.roundText.textContent = `第 ${(S.ply >> 1) + 1} 回合`;
     this.turnCard.className = `turn s${S.side}${mine ? ' mine' : ''}`;
-    this.turnText.textContent = m.over ? '對局結束' : mine && !this.hot ? '輪到你' : seat.type === 'ai' ? `${seat.name}思考中` : `輪到${seat.name}`;
+    this.turnText.textContent = m.over ? '對局結束' : mine && !this.hot ? '輪到你' : seat.type === 'ai' ? `${seat.name}${this.desk ? '的回合' : '思考中'}` : `輪到${seat.name}`;
     put(this.chips, this.skin.chips(S));
     put(this.pips, [0, 1].map((k) => h('span', { class: S.viol[k] ? 'red' : null, text: `${SIDE_NAME[k]}違規 ${S.viol[k]}／${MAX_VIOLATIONS}　` })));
     if (!this.endBtn) return;
@@ -465,7 +473,7 @@ export class PlayScreen {
     const { m } = this;
     if (this.veil) return h('p', { class: 'muted small', text: '換手中。' });
     if (this.commanding()) {
-      return h('p', { class: 'muted small', text: this.adviser ? '點選自己的棋子下令，或直接採納下方幕僚的建議。' : this.skin.IDLE });
+      return h('p', { class: 'muted small', text: this.adviser ? '點選自己的棋子下令，或直接採納幕僚的建議。' : this.skin.IDLE });
     }
     if (this.exhibit) return h('p', { class: 'muted small', text: '點棋盤上的任何棋子，可以查看它的資料或推測。' });
     return h('p', { class: 'muted small', text: m.over ? '對局已結束，全部棋子都已亮明。' : '等待對手行動。你可以先點選敵棋，查看推測的身分。' });
@@ -532,6 +540,7 @@ export class PlayScreen {
     const { over } = m;
     this.keep();
     this.o.link?.ended();
+    this.pad.reset(true); // 對手認輸時玩家可能正在確認攻擊
     this.eye = 'all';
     this.hot = false;
     this.refresh();
@@ -592,6 +601,7 @@ export class PlayScreen {
     this.board.destroy();
     this.adviser?.destroy();
     this.pods.destroy();
+    this.desk?.destroy();
     this.m.seats.forEach((x) => { if (x.key) ai.close(x.key).catch(() => {}); });
     this.o.link?.close?.();
     this.el.remove();

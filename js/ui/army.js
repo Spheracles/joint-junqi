@@ -43,6 +43,8 @@ export function siteCard(V, cell) {
 export const chips = () => null;
 export const spent = () => '';
 export const extra = () => null;
+export const sites = () => null;
+export const ROOMY = false; // 棋盤是直的，右側欄不會擠到它
 
 export const passes = false; // 一定要走棋，不能主動結束回合
 export const HEAVY = 36; // 失去子力值這麼高的棋子，幕僚會特別出聲

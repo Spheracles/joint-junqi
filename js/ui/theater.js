@@ -64,16 +64,20 @@ export function chips(S) {
 /** 選了棋子卻不能下令的原因。 */
 export const spent = (V, t) => (V.cap < 99 ? '通聯癱瘓中，本回合只有一道命令。' : `本回合的${BRANCH_NAME[BRANCH[t]]}命令已經用完。`);
 
-/** 戰況分頁最後的補充；side 為 −1 時是旁觀。 */
-export function extra(S, side) {
+/** 雙方各處設施目前在誰手上。 */
+export function sites(S) {
   const site = (k) => h('ul', { class: 'sites' }, FACILITIES.filter((f) => f.side === k).map((f) => h('li', null,
     h('i', { class: `flag s${S.ctl[f.id]}` }), `${f.name} ${FACILITY_NAME[f.kind]}`, f.kind === 'depot' && isCut(S, k) && h('span', { class: 'tag', text: '斷鏈' }))));
-  const used = (n) => (S.once[n + side] ? '已用' : '可用');
-  return [
-    h('section', { class: 'st' }, h('h4', { text: '設施控制權' }), h('div', { class: 'two' }, site(0), site(1))),
-    side >= 0 && h('p', { class: 'small muted', text: `每局一次的能力：戰場轉令${used(0)}、機降${used(2)}、電子標定${used(4)}。` }),
-  ];
+  return h('div', { class: 'two' }, [0, 1].map((k) => h('section', { class: 'st' }, h('h4', null, h('span', { class: `tag s${k}`, text: `${SIDE_NAME[k]}本土` })), site(k))));
 }
+
+/** 戰況最後的補充；side 為 −1 時是旁觀。 */
+export function extra(S, side) {
+  const used = (n) => (S.once[n + side] ? '已用' : '可用');
+  return side >= 0 && h('p', { class: 'small muted', text: `每局一次的能力：戰場轉令${used(0)}、機降${used(2)}、電子標定${used(4)}。` });
+}
+
+export const ROOMY = true; // 棋盤格子多，對戰時不設右側欄，把寬度全部讓給棋盤（見 desk.js）
 
 export const passes = true; // 可以主動結束回合
 export const HEAVY = 36; // 失去子力值這麼高的棋子，幕僚會特別出聲

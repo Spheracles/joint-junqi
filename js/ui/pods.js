@@ -13,7 +13,8 @@ const SHAPES = [
   ['stack', matchMedia('(max-width: 860px)')], // 直向：一條在棋盤上方，一條在棋盤下方
   ['full', matchMedia('(min-width: 1180px) and (min-aspect-ratio: 7/5)')], // 電腦：棋盤兩旁的完整人物卡
 ];
-const shapeNow = () => SHAPES.find(([, q]) => q.matches)?.[0] || 'slim';
+/** 沒有右側欄的版面（見 desk.js）：只要畫面是橫的，兩旁就放得下人物卡。 */
+const ROOMY = SHAPES.map(([name, q]) => (name === 'full' ? [name, matchMedia('(min-width: 861px) and (min-aspect-ratio: 11/10)')] : [name, q]));
 
 export class Pods {
   /** @param {PlayScreen} screen */
@@ -22,11 +23,12 @@ export class Pods {
     this.up = h('div', { class: 'pod-slot up' });
     this.low = h('div', { class: 'pod-slot low' });
     this.list = screen.m.seats.map((seat, k) => this.make(seat, k));
+    this.shapes = screen.skin.ROOMY ? ROOMY : SHAPES;
     this.onShape = () => this.reshape();
-    SHAPES.forEach(([, q]) => q.addEventListener('change', this.onShape));
+    this.shapes.forEach(([, q]) => q.addEventListener('change', this.onShape));
   }
 
-  destroy() { SHAPES.forEach(([, q]) => q.removeEventListener('change', this.onShape)); }
+  destroy() { this.shapes.forEach(([, q]) => q.removeEventListener('change', this.onShape)); }
 
   /** 這個座位由誰代表：電腦人物、玩家的幕僚，或玩家自己。 */
   who(seat, k) {
@@ -48,8 +50,13 @@ export class Pods {
     pod.step = !bio && h('p', { class: 'pod-s', text: '還沒有行動。' });
     pod.count = h('b', { class: 'num' });
     pod.lost = h('div', { class: 'lost' });
+    if (this.sc.skin.ROOMY) { // 頭像旁邊的空位：輪到誰，以及三軍還有沒有命令
+      pod.wait = h('p', { class: 'pod-w', 'aria-live': 'polite' });
+      pod.arms = h('div', { class: 'pod-a' }, pod.wait);
+    }
     pod.el = h('section', { class: `pod s${k}`, 'aria-label': `${SIDE_NAME[k]}代表 ${who.name}` },
       bio ? h('img', { class: 'pod-i', src: `img/people/${who.id}.webp`, alt: '', width: 360, height: 360 }) : h('span', { class: 'pod-i' }, icon('users', 40)),
+      pod.arms,
       h('div', { class: 'pod-h' },
         h('h3', null, h('span', { text: who.name }), h('span', { class: `tag s${k}`, text: SIDE_NAME[k] }), pod.now),
         who.note && h('p', { class: 'pod-n', text: who.note })),
@@ -77,8 +84,12 @@ export class Pods {
   }
 
   reshape() {
-    const shape = shapeNow();
+    const shape = this.shapes.find(([, q]) => q.matches)?.[0] || 'slim';
     this.sc.el.dataset.pods = shape;
+    if (this.sc.desk) {
+      this.sc.desk.arrange(shape);
+      return;
+    }
     const home = shape === 'stack' ? this.side : this.arena;
     if (this.low.parentNode === home) return;
     if (shape === 'stack') home.prepend(this.low);

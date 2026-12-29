@@ -352,3 +352,120 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
   .split { display: none; }
   .play-side { overflow: auto; background: var(--mist); }
 }
+
+/* ── 陸海空全域的對戰畫面：棋盤用滿整個視窗，資訊放在兩側空位與彈出視窗（見 desk.js）── */
+.dock { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dock-b { flex: 1 1 88px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 4px 8px; border: 1.5px solid #ffffff3d; border-radius: 10px; background: #0b1a1ddb; color: #fff; font: 700 15px/1.2 var(--body); white-space: nowrap; cursor: pointer; }
+.dock-b:hover { background: #1d3a40; }
+.dock-b[aria-expanded='true'] { border-color: var(--signal); background: var(--signal); color: #2a2205; }
+.dock .chips { flex: 0 1 auto; }
+.pod-w { color: var(--signal); font-size: 20px; font-weight: 700; line-height: 1.3; }
+.pod-w { white-space: nowrap; }
+.pod-w:empty { display: none; }
+.pod-a { display: grid; align-content: start; justify-items: start; gap: 6px; }
+.pod-a .chips { flex-direction: column; align-items: flex-start; }
+.pod .chip:not(.on, .warn) { opacity: .65; }
+
+.pane { position: fixed; z-index: 30; display: flex; flex-direction: column; width: min(380px, calc(100vw - 16px)); max-height: min(var(--room, 70dvh), 640px); border-radius: 14px; background: var(--paper); color: var(--ink); box-shadow: 0 14px 44px #000000a6, 0 0 0 1px #0000002e; right: 12px; top: 60px; outline: 0; }
+.pane[style*='left'] { right: auto; }
+.pane[hidden] { display: none; }
+.pane-h { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 4px 18px; cursor: move; touch-action: none; user-select: none; }
+.pane-h h2 { font-size: 24px; }
+.pane-n { display: none; }
+.pane-t { min-height: 44px; padding: 0 clamp(8px, 2.6vw, 14px); border: 0; background: none; color: var(--soft); font: 700 16px/1.2 var(--body); cursor: pointer; }
+.pane-t[aria-pressed='true'] { color: var(--deep); box-shadow: inset 0 -3px var(--sea); }
+.roomy:not([data-pods='full']) .pane-h { padding-left: 8px; }
+.roomy:not([data-pods='full']) .pane-h h2 { display: none; }
+.roomy:not([data-pods='full']) .pane-n { display: flex; }
+.pane-b { min-height: 0; overflow: auto; padding: 4px 18px 18px; overscroll-behavior: contain; }
+
+.roomy .turn { position: static; }
+.roomy:is(.k-exhibit, .k-replay) .turn:not(.end) { display: none; }
+
+@media (min-width: 861px) { body.playing:has(.roomy) .top { display: none; } }
+@media (min-width: 861px), (max-width: 960px) and (max-height: 520px) and (orientation: landscape) {
+  .roomy { display: flex; flex-direction: column; height: 100dvh; background: #2a1912 url(../img/table.webp) center / 1024px; }
+  .roomy > .play-l { flex: 1; background: none; }
+}
+/* 橫的畫面：棋盤在中央，兩側各一欄 */
+.wing { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; width: 100%; max-width: 400px; color: var(--ink); }
+.wing.right { justify-self: end; }
+.wing > * { flex: none; }
+.wing .play-h { flex-wrap: wrap; min-height: 0; padding: 0; }
+.wing .play-h > * { flex: none; }
+.wing .play-h .grow { flex: 1 0 0; }
+.wing .dock:has(.dock-b:nth-child(4)) .dock-b { flex-basis: 40%; }
+.wing .turn:not(.end) { grid-template: 'c t b' auto 'c m m' auto 'p p p' auto / 54px 1fr auto; gap: 4px 10px; padding: 10px 12px 8px; }
+.wing .turn-m { display: contents; }
+.wing .turn:not(.end) > .btn { min-height: 44px; }
+.wing .clock { grid-area: c; width: 54px; height: 54px; }
+.wing .turn:not(.end) .turn-t { grid-area: t; font-size: 18px; }
+.wing .turn .chips { grid-area: m; }
+.wing > .ctx, .wing > .tab-b { flex: 0 1 auto; min-height: 76px; overflow: auto; overscroll-behavior: contain; }
+.wing > .ctx.ask { flex: none; max-height: 70%; } /* 等待確認時按鈕一定要看得到，由人物卡讓出位置 */
+.wing > .tab-b { flex: 1 1 0; padding: 12px 14px; border-radius: 14px; background: var(--mist); }
+.roomy[data-pods='full'] .arena { grid-template-columns: minmax(196px, 1fr) minmax(0, calc((100dvh - 16px) * var(--wide))) minmax(196px, 1fr); gap: 14px; padding: 8px 14px; }
+.roomy[data-pods='full'] .pod-slot { width: 100%; max-width: none; max-height: none; }
+.roomy[data-pods='full'] .pod-slot.up { flex: 0 1 auto; min-height: 220px; }
+.roomy[data-pods='full'] .wing:has(> .ctx.ask) .pod-slot.up { min-height: 0; }
+.roomy[data-pods='full'] .pod-slot.low { flex: 0 1 auto; min-height: 220px; margin-top: auto; }
+.roomy[data-pods='full'] .pod { display: grid; grid-template-columns: minmax(0, min(23dvh, 100% - 84px)) minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr); }
+.roomy[data-pods='full'] .pod > :not(.pod-i, .pod-a) { grid-column: 1 / -1; }
+.roomy[data-pods='full'] .pod { overflow: hidden; }
+.roomy[data-pods='full'] .pod-i, .roomy[data-pods='full'] .many .pod-i { width: 100%; }
+.roomy[data-pods='full'] .many { grid-template-columns: minmax(0, min(15dvh, 100% - 84px)) minmax(0, 1fr); }
+.roomy[data-pods='full'] .pod .say { min-height: 3em; }
+@media (max-height: 940px) {
+  .roomy[data-pods='full'].k-adviser .pod-slot.low { max-height: 38dvh; }
+  /* 帶幕僚時右欄要放得下建議，肖像縮小、姓名移到旁邊 */
+  .roomy[data-pods='full'].k-adviser .low .pod { grid-template: 'i h' auto 'i a' auto 's s' auto 't t' auto 'd d' minmax(0, 1fr) / 84px minmax(0, 1fr); gap: 4px 10px; }
+  .roomy[data-pods='full'].k-adviser .low .pod-i { grid-area: i; }
+  .roomy[data-pods='full'].k-adviser .low .pod-h { grid-area: h; }
+  .roomy[data-pods='full'].k-adviser .low .pod-a { grid-area: a; }
+  .roomy[data-pods='full'].k-adviser .low .pod .say { grid-area: s; min-height: 0; }
+  .roomy[data-pods='full'].k-adviser .low .pod-m:has(.on) li:not(.on) { display: none; } /* 只列目前採用的；點開人物卡可以看全部 */
+  .roomy[data-pods='full'].k-adviser .low .pod-t { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+}
+
+@media (max-width: 1179px) { .roomy[data-pods='full'] .arena { grid-template-columns: minmax(172px, 1fr) minmax(0, calc((100dvh - 16px) * var(--wide))) minmax(172px, 1fr); gap: 10px; padding: 8px; }
+  .wing .flip > span { display: none; }
+  .wing .dock .dock-b, .wing .dock:has(.dock-b:nth-child(4)) .dock-b { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 5px 0; font-size: 13px; }
+  .roomy[data-pods='full'] .turn:not(.end) { grid-template: 'c t' auto 'm m' auto 'b b' auto 'p p' auto / 54px 1fr; }
+  .roomy[data-pods='full'] .turn:not(.end) > .btn { grid-area: b; }
+  .roomy[data-pods='full'] .pod-w { font-size: 17px; }
+}
+
+/* 橫放的手機 */
+.roomy[data-pods='mini'] .arena { grid-template-columns: minmax(92px, 1fr) minmax(0, calc((100dvh - 6px) * var(--wide))) minmax(0, min(330px, 41vw)); gap: 6px; padding: 3px 4px; }
+.roomy[data-pods='mini'] .wing { gap: 6px; overflow: auto; scrollbar-width: none; }
+.roomy[data-pods='mini'] .wing > .ctx, .roomy[data-pods='mini'] .wing > .tab-b { flex: none; }
+.roomy[data-pods='mini'] .wing.left { justify-content: space-between; }
+.roomy[data-pods='mini'] .wing .play-h { flex-wrap: nowrap; }
+.roomy[data-pods='mini'] .wing .play-h > .iconbtn { flex: 0 1 38px; min-width: 26px; }
+.roomy[data-pods='mini'] .wing .play-h .round { padding: 0 3px; font-size: 17px; white-space: nowrap; }
+.roomy[data-pods='mini'] .wing .play-h .flip { padding: 6px 5px; }
+.roomy[data-pods='mini'] .wing .look { margin: 0; font-size: 13px; }
+.roomy[data-pods='mini'] .wing .look span { padding: 0 6px; }
+.roomy[data-pods='mini'] .pod-slot { width: 100%; align-self: stretch; }
+.roomy[data-pods='mini'] .pod-w { font-size: 13px; }
+.roomy[data-pods='mini'] .pane { top: 4px; right: 4px; width: min(360px, 46vw); max-height: calc(100dvh - 8px); }
+
+/* 直的畫面：人物縮成一條，資訊在棋盤下方 */
+.roomy:is([data-pods='slim'], [data-pods='stack']) .pod { grid-template: 'i h a d' auto 'i t t d' 1fr / 46px minmax(0, auto) minmax(0, 1fr) auto; }
+.roomy:is([data-pods='slim'], [data-pods='stack']) .low .pod { grid-template: 'd h a i' auto 'd t t i' 1fr / auto minmax(0, auto) minmax(0, 1fr) 46px; }
+.roomy:is([data-pods='slim'], [data-pods='stack']) .pod-a { grid-area: a; }
+.roomy:is([data-pods='slim'], [data-pods='stack']) .pod-w { font-size: 15px; line-height: 1.6; white-space: nowrap; }
+.roomy:is([data-pods='slim'], [data-pods='stack']) .live .pod-now { display: none; }
+.roomy[data-pods='slim'] > .play-side { flex-flow: row wrap; align-items: flex-start; max-height: 27dvh; padding: 10px 12px 14px; background: none; }
+.roomy[data-pods='slim'] > .play-side > .dock { flex: 1 1 100%; }
+.roomy[data-pods='slim'] > .play-side > :is(.turn, .ctx) { flex: 1 1 300px; }
+.roomy[data-pods='slim'] > .play-side > .tab-b { flex: 1 1 100%; padding: 12px 14px; border-radius: 14px; background: var(--mist); }
+.roomy[data-pods='slim'] .pane { top: auto; bottom: 12px; }
+.roomy[data-pods='slim'] .pane[style*='top'] { bottom: auto; }
+.roomy[data-pods='stack'] .dock-b { border-color: var(--line); background: var(--paper); color: var(--ink); }
+.roomy[data-pods='stack'] .dock-b[aria-expanded='true'] { border-color: var(--sea); background: var(--sea); color: #fff; }
+.roomy[data-pods='stack'] .dock-b { flex-basis: 74px; padding: 4px; }
+.roomy[data-pods='stack'] > .play-side > .dock { order: -1; }
+.roomy[data-pods='stack'].k-exhibit > .play-side > .dock, .roomy[data-pods='stack'].k-replay > .play-side > .dock { order: -4; }
+.roomy[data-pods='stack'] .pane { inset: auto 0 0; width: 100%; max-height: var(--room, 46svh); border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom); }
+.roomy[data-pods='stack'] .pane-h { cursor: default; }
