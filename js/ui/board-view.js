@@ -6,6 +6,11 @@
 import { BOARDS } from './boards.js';
 import { emblem, h, icon, put, reduced, s, wait } from './dom.js';
 import { WINS, fightText, winner } from './tell.js';
+import { modelOf, paint, pixels } from '../model/cast.js';
+import { look, onLook } from './look.js';
+import { SPAN, duel, flare } from './duel.js';
+import { play as chime } from './sound.js';
+import { SKINS } from './skins.js';
 
 const COMFORT = 44; // 手指好按的大小
 let made = 0;
@@ -18,8 +23,9 @@ export class BoardView {
    * @param {boolean} [o.controls] 是否附縮放按鈕
    * @param {string} [o.label] 給輔助技術的名稱
    * @param {'red'|'blue'} [o.way] 哪一方在下，之後可用 orient 更換
+   * @param {boolean} [o.looks] 是否跟著玩家選的「文字／模型」；規則圖解一律用文字
    */
-  constructor({ game = 'theater', onTap = null, controls = true, label = '棋盤', way = 'red' } = {}) {
+  constructor({ game = 'theater', onTap = null, controls = true, label = '棋盤', way = 'red', looks = controls } = {}) {
     const B = BOARDS[game];
     this.B = B;
     this.G = B.game;
@@ -31,6 +37,11 @@ export class BoardView {
     this.zoom = 1;
     this.c = 40;
     this.faces = new Array(PIECE_MAX).fill('');
+    this.types = new Array(PIECE_MAX).fill(-1); // 棋盤上目前看得到的身分
+    this.loud = false; // 是否播放交戰的音效；首頁與圖解的棋盤一律安靜
+    this.hush = () => false; // 這枚棋子的身分是否不能從聲音聽出來；同一台裝置輪流下時使用
+    this.figs = []; // 每枚棋子用同一種棋子的第幾位人物
+    this.look = looks ? look() : 'text';
     this.pcs = new Array(PIECE_MAX).fill(null);
     this.speed = 1;
     this.cursor = cellOf(B.start);
@@ -42,6 +53,7 @@ export class BoardView {
     this.fxLayer = h('div', { class: 'bv-fx' });
     this.hover = this.spot('hl hover', this.cursor);
     this.hover.hidden = true;
+    this.tag = h('div', { class: 'bv-tag', hidden: true });
     this.routes = s('g', { class: 'routes' },
       ['halo', 'casing', 'line'].map((cls) => ROUTES.map((r) => this.line(r.cells, cls))),
       NODES.map((n) => this.ring(n, this.G.NODE_NEXT[n].length === 1 ? 'end' : this.G.NODE_NEXT[n].length > 2 ? 'hub' : null, 10)));
@@ -64,7 +76,7 @@ export class BoardView {
           id: this.tip, viewBox: '0 0 10 10', refX: 7, refY: 5, markerWidth: 3.4, markerHeight: 3.4, orient: 'auto-start-reverse',
         }, s('path', { d: 'M0 .8L9 5 0 9.200z', class: 'tip-hint' }))),
         this.shots, this.arrows),
-      this.fxLayer);
+      this.fxLayer, this.tag);
     const { xs, ys } = B.ways[way];
     const strip = (cls, list) => h('div', { class: cls, 'aria-hidden': 'true' }, list.map((v) => h('span', { style: { '--at': v } })));
     this.rows = [strip('bv-rows', ys), B.framed && strip('bv-rows far', ys)].filter(Boolean);
@@ -73,12 +85,14 @@ export class BoardView {
     this.paintNames();
     this.port = h('div', { class: 'bv-port', tabindex: onTap ? 0 : null, role: onTap ? 'application' : 'img', 'aria-label': label }, this.stage);
     this.say = h('div', { class: 'sr', 'aria-live': 'polite' });
-    this.el = h('div', { class: `bv g-${game}`, style: { '--w': B.w, '--h': B.h, '--cw': B.cw, '--ch': B.ch, '--rl': B.rim[0], '--rt': B.rim[1], '--rr': B.rim[2] } }, this.port, this.say,
+    this.el = h('div', { class: `bv g-${game}`, style: { '--w': B.w, '--h': B.h, '--cw': B.cw, '--ch': B.ch, '--rl': B.rim[0], '--rr': B.rim[2], '--fig': B.fig } }, this.port, this.say,
       controls && h('div', { class: 'bv-tools' },
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': '放大棋盤', onclick: () => this.zoomBy(1.35) }, icon('zoomin')),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': '縮小棋盤', onclick: () => this.zoomBy(1 / 1.35) }, icon('zoomout')),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': '顯示全圖', onclick: () => this.fit() }, icon('fit'))));
 
+    this.dress();
+    if (looks) this.off = onLook(() => this.setLook(look()));
     if (onTap) this.listen();
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(this.el);
@@ -86,11 +100,96 @@ export class BoardView {
 
   destroy() {
     this.ro.disconnect();
+    this.off?.();
     this.el.remove();
     this.gone = true;
   }
 
+  // ── 文字與模型 ──
+  /** 換成另一種表現方式。局面不變，只是每枚棋子重畫一次。 */
+  setLook(v) {
+    if (v === this.look || this.gone) return;
+    this.look = v;
+    this.dress();
+    this.faces.fill('');
+    this.pcs.forEach((el, id) => { if (el) this.face(id, this.types[id], el.shown); });
+    this.showTag(-1);
+    this.layout();
+  }
+
+  dress() {
+    this.el.classList.toggle('look-model', this.look === 'model');
+    this.el.style.setProperty('--rt', this.rim[1]);
+  }
+
+  /** 棋盤外圍的寬度：左、上、右、下。模型比格子高，最上面一排要多留一點。 */
+  get rim() {
+    const { head, rim: [left, top, right, bottom] } = this.B;
+    return [left, top + (this.look === 'model' ? head : 0), right, bottom];
+  }
+
+  /** 同一種棋子有好幾位人物時，依看到的先後輪流登場；同一枚棋子從頭到尾都是同一位。 */
+  figure(id, t) {
+    if (t >= this.G.TYPES) return 0;
+    if (this.figs[id]?.t !== t) {
+      const { sideOf } = this.G;
+      const used = new Set(this.figs.filter((x, k) => x?.t === t && k !== id && sideOf(k) === sideOf(id)).map((x) => x.n));
+      let n = 0;
+      while (used.has(n)) n++;
+      this.figs[id] = { t, n };
+    }
+    return this.figs[id].n;
+  }
+
+  /** 畫上符合目前大小的模型小圖。 */
+  cast(el) {
+    const { pic } = el;
+    // 畫好時可能已經換回文字，或換成別的棋子，那時就不能把文字藏起來
+    if (pic) paint(pic, el.model, el.team, pixels(this.c * this.B.fig), () => { if (el.pic === pic) el.classList.add('cast'); });
+  }
+
+  /** 縮放時先由瀏覽器放大縮小，停下來再換上剛好的尺寸。 */
+  recast() {
+    clearTimeout(this.castTimer);
+    if (this.look !== 'model') return;
+    this.castTimer = setTimeout(() => { if (!this.gone) this.pcs.forEach((el) => el && this.cast(el)); }, 160);
+  }
+
+  /**
+   * 模型方式時，在棋子旁邊標出名稱與軍階。還沒公開的敵棋只寫得出軍種。
+   * @param {number} cell 哪一格；−1 為收起來
+   * @param {number} [ms] 多久之後自動消失，0 表示不會
+   */
+  showTag(cell, ms = 0) {
+    clearTimeout(this.tagTimer);
+    this.tagCell = cell;
+    const id = cell >= 0 && this.V && !this.playing ? this.V.at[cell] : -1;
+    this.tag.hidden = this.look !== 'model' || id < 0;
+    if (this.tag.hidden) return;
+    const t = this.types[id];
+    put(this.tag, h('b', { text: this.G.nameOfType(t) }), h('span', { text: SKINS[this.G.key].rankLine(t) }));
+    this.tag.className = `bv-tag s${this.G.sideOf(id)}`;
+    const { cw, ch, w } = this.B;
+    const { offsetWidth: wide, offsetHeight: tall } = this.tag;
+    const { port, c } = this;
+    // 放在棋子上方；上方放不下就改放下方，左右都不超出看得見的範圍
+    const seen = this.corner();
+    const left = Math.max(seen[0], 0) + 3;
+    const right = Math.min(seen[0] + port.clientWidth, w * c) - wide - 3;
+    const x = Math.max(left, Math.min(right, (this.x(cell) + cw / 2) * c - wide / 2));
+    const up = (this.y(cell) + ch - 1.5) * c - tall;
+    this.tag.style.transform = `translate(${Math.round(x)}px, ${Math.round(up > seen[1] - (this.rim[1] * c) / 2 ? up : (this.y(cell) + ch + 0.12) * c)}px)`;
+    if (ms) this.tagTimer = setTimeout(() => this.showTag(-1), ms);
+  }
+
   // ── 尺寸與縮放 ──
+  /** 畫面左上角落在地圖的哪裡（像素）；地圖還沒捲到邊時是負的。 */
+  corner() {
+    const { port, map } = this;
+    const { offsetParent: box } = map;
+    return [port.scrollLeft - map.offsetLeft - box.offsetLeft, port.scrollTop - map.offsetTop - box.offsetTop];
+  }
+
   layout() {
     const p = this.port;
     const w = p.clientWidth;
@@ -98,8 +197,7 @@ export class BoardView {
     if (!w || !t) return;
     const focus = this.focus(...(this.size || [w, t]));
     this.size = [w, t];
-    const { B } = this;
-    const [left, top, right, bottom] = B.rim;
+    const { B, rim: [left, top, right, bottom] } = this;
     const [byW, byH] = [w / (B.w + left + right), t / (B.h + top + bottom)];
     this.base = Math.max(12, Math.min(byW, byH));
     this.full = Math.max(1, byH / this.base); // 放大到這麼多倍，就剛好填滿高度
@@ -128,6 +226,8 @@ export class BoardView {
     if (size !== this.el.style.getPropertyValue('--c')) this.settle(() => this.el.style.setProperty('--c', size));
     this.el.classList.toggle('zoomed', this.zoom > 1.02);
     this.el.classList.toggle('tiny', this.c < 27);
+    this.recast();
+    if (this.tagCell >= 0) this.showTag(-1);
     this.land.sizes = `${Math.round(this.c * this.B.w)}px`; // 放大後自動換成較細緻的地圖
     this.zoomFace();
   }
@@ -158,7 +258,7 @@ export class BoardView {
   orient(way) {
     if (way === this.way) return;
     const [x, y] = this.focus();
-    const [left, top] = this.B.rim;
+    const [left, top] = this.rim;
     const middle = this.cellOn(x - left, y - top);
     this.way = way;
     this.settle(() => {
@@ -196,7 +296,7 @@ export class BoardView {
 
   /** 以某一格為中心縮放。 */
   zoomTo(z, cell = null) {
-    const { cw, ch, rim } = this.B;
+    const { B: { cw, ch }, rim } = this;
     const focus = cell === null ? this.focus() : [this.x(cell) + rim[0] + cw / 2, this.y(cell) + rim[1] + ch / 2];
     this.zoom = Math.max(1, Math.min(z, Math.max(1, 96 / this.base)));
     this.apply();
@@ -242,7 +342,7 @@ export class BoardView {
     const ys = cells.map((x) => this.y(x));
     const p = this.port;
     const c = this.c;
-    const { cw, ch, rim } = this.B;
+    const { B: { cw, ch }, rim } = this;
     const strip = rim[0]; // 左緣與下緣的座標條一直停在畫面上，要避開
     const box = [Math.min(...xs) * c, Math.min(...ys) * c, (Math.max(...xs) + cw + strip + 0.14) * c, (Math.max(...ys) + ch + rim[1] + strip + 0.04) * c];
     let { scrollLeft: l, scrollTop: t } = p;
@@ -271,14 +371,20 @@ export class BoardView {
       const small = this.tooSmall && coarse.matches;
       if (small) this.zoomTo(COMFORT / this.base, cell);
       this.onTap(cell, small);
+      this.showTag(cell, this.finger ? 2600 : 0);
     });
+    this.map.addEventListener('pointerdown', (e) => { this.finger = e.pointerType !== 'mouse'; });
     this.map.addEventListener('pointermove', (e) => {
       if (e.pointerType !== 'mouse') return;
       const cell = this.cellAt(e);
       this.hover.hidden = cell < 0;
       if (cell >= 0) this.at(this.hover, cell);
+      if (cell !== this.tagCell) this.showTag(cell);
     });
-    this.map.addEventListener('pointerleave', () => { this.hover.hidden = true; });
+    this.map.addEventListener('pointerleave', (e) => {
+      this.hover.hidden = true;
+      if (e.pointerType === 'mouse') this.showTag(-1);
+    });
     this.port.addEventListener('keydown', (e) => {
       const d = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
       if (d) {
@@ -290,6 +396,7 @@ export class BoardView {
         this.hover.hidden = false;
         this.at(this.hover, nx);
         this.reveal([nx]);
+        this.showTag(nx);
         this.say.textContent = this.tell(nx);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -327,6 +434,7 @@ export class BoardView {
     el.cell = cell;
     el.style.setProperty('--x', this.x(cell));
     el.style.setProperty('--y', this.y(cell));
+    if (el.pic) el.style.zIndex = Math.round(this.y(cell)) + 1; // 模型比格子高，下面一排要蓋在上面一排前面
     return el;
   }
 
@@ -358,19 +466,32 @@ export class BoardView {
   ring(cell, cls, r) { return this.plot(Object.assign(s('circle', { class: cls, r }), { cells: [cell] })); }
 
   face(id, t, shown) {
+    this.types[id] = t;
     const key = `${t}|${shown}`;
     if (this.faces[id] === key) return;
     this.faces[id] = key;
     const el = this.pcs[id];
     const { BRANCH, PIECES, TYPES, sideOf } = this.G;
     const hid = t >= TYPES;
+    el.shown = shown;
+    el.pic = this.look === 'model' ? h('canvas', { class: 'pc-m', 'aria-hidden': 'true' }) : null;
     el.className = `pc at s${sideOf(id)} b${BRANCH[t]}${hid ? ' hid' : ''}${shown ? ' shown' : ''}`;
-    put(el, h('span', { class: 'pc-b' }, hid ? emblem(BRANCH[t]) : h('b', { text: PIECES[t].face })), shown ? h('i', { class: 'pc-eye' }) : null);
+    // 模型還沒準備好之前先顯示文字
+    put(el, el.pic, h('span', { class: 'pc-b' }, hid ? emblem(BRANCH[t]) : h('b', { text: PIECES[t].face })), shown ? h('i', { class: 'pc-eye' }) : null);
+    el.style.zIndex = el.pic && el.cell >= 0 ? Math.round(this.y(el.cell)) + 1 : '';
+    if (!el.pic) return;
+    el.model = modelOf(this.G, t, this.figure(id, t));
+    el.team = sideOf(id);
+    this.cast(el);
   }
+
+  /** 棋子看得見的那一層：模型，或是文字牌。 */
+  body(el) { return el.classList.contains('cast') ? el.pic : el.querySelector('.pc-b'); }
 
   /** 讓畫面與局面完全一致。V 必須是已遮蔽過的視角。 */
   sync(V) {
     this.V = V;
+    this.figs.forEach((x, id) => { if (V.T[id] < this.G.TYPES && x?.t !== V.T[id]) delete this.figs[id]; }); // 佈陣時同一個編號會換成別的棋子
     for (let id = 0; id < this.pcs.length; id++) {
       const cell = V.C[id];
       let el = this.pcs[id];
@@ -391,6 +512,7 @@ export class BoardView {
     }
     this.sites.forEach((el, k) => { el.className = `site at s${V.ctl[k]} k-${this.G.FACILITIES[k].kind}`; });
     if (V.marks) this.drawZones(V.marks.filter((m) => V.ply < m.until));
+    if (this.tagCell >= 0) this.showTag(this.tagCell, this.finger ? 2600 : 0);
   }
 
   drawZones(marks) {
@@ -438,12 +560,78 @@ export class BoardView {
     setTimeout(() => el.remove(), 1000 / this.speed + 60);
   }
 
+  /** 交戰要不要用模型演出來。 */
+  get acting() { return this.look === 'model' && !reduced() && !document.hidden && this.map.offsetParent !== null; } // 切到別頁時棋盤不在畫面上，不必演
+
+  /** 在某一格前面搭起舞台，整個留在看得見的範圍裡。回傳舞台、模型一單位的長度，以及那一格在舞台上的位置。 */
+  scene(cell) {
+    const { port, c, B } = this;
+    const [left, top] = this.corner();
+    const [x0, y0] = [Math.max(0, left), Math.max(0, top)]; // 看得見的那一塊地圖
+    const [wide, tall] = [Math.min(B.w * c, left + port.clientWidth) - x0, Math.min(B.h * c, top + port.clientHeight) - y0];
+    const unit = Math.max(38, Math.min(wide / SPAN[0], tall / SPAN[1], 84));
+    const [w, t] = SPAN.map((v) => v * unit);
+    const fit = (at, size, from, room) => (size > room ? from + (room - size) / 2 : Math.max(from, Math.min(from + room - size, at - size / 2)));
+    const x = fit((this.x(cell) + B.cw / 2) * c, w, x0, wide);
+    const y = fit((this.y(cell) + B.ch / 2) * c, t, y0, tall);
+    const canvas = h('canvas');
+    const el = h('div', { class: 'bv-duel', style: { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${t}px` } }, canvas);
+    this.fxLayer.append(el);
+    return { el, canvas, unit, at: [(this.x(cell) + B.cw / 2) * c - x, (this.y(cell) + B.ch / 2) * c - y] };
+  }
+
+  /**
+   * 用模型演出一場交戰：a 進攻、d 防守，r 為結果。as 指定的棋種優先，其餘只用棋盤上看得到的身分。
+   * 點一下就跳過。演不出來時退回只有文字的方式。
+   */
+  async fight({ a, d, r, cell, text, tone, as = {} }) {
+    const cast = (id) => { const t = as[id] ?? this.types[id]; return { name: modelOf(this.G, t, as[id] === undefined ? this.figure(id, t) : 0), side: this.G.sideOf(id) }; };
+    const lost = [r === 2 || r === 3 ? a : -1, r === 1 || r === 3 ? d : -1];
+    let el;
+    try {
+      const at = this.scene(cell);
+      el = at.el;
+      const show = duel(at.canvas, {
+        unit: at.unit, a: cast(a), d: cast(d), r, speed: this.speed, loud: this.loud, vague: this.hush(a) || this.hush(d),
+        onHit: () => {
+          el.append(h('b', { class: tone, text }));
+          for (const id of lost) this.pcs[id]?.classList.add('dead');
+        },
+      });
+      el.addEventListener('pointerdown', (e) => { e.stopPropagation(); show.skip(); });
+      await show.done;
+      el.remove();
+    } catch (e) {
+      console.warn('交戰動畫無法播放', e);
+      el?.remove();
+      this.burst(cell, text, tone);
+      if (this.loud) chime('fight');
+      await this.pause(300);
+    }
+  }
+
+  /** 沒有對手的特效：轟炸波及、解毒、洗消。 */
+  spark(cell, kind) {
+    if (!this.acting) return;
+    try {
+      const { el, canvas, unit, at } = this.scene(cell);
+      el.classList.add('bare');
+      flare(canvas, { unit: Math.min(unit, this.c * 1.1), at, kind, speed: this.speed, loud: this.loud }).then(() => el.remove());
+    } catch { /* 略過 */ }
+  }
+
   /**
    * 依序播放一次行動產生的公開事件。
    * @param {Array} ev 事件
    * @param {object} V 行動後的視角局面
    */
   async play(ev, V) {
+    this.playing = true;
+    this.showTag(-1);
+    try { await this.perform(ev, V); } finally { this.playing = false; }
+  }
+
+  async perform(ev, V) {
     this.el.style.setProperty('--move', `${280 / this.speed}ms`);
     for (const v of ev) {
       if (this.gone) return;
@@ -457,22 +645,25 @@ export class BoardView {
           el.classList.remove('moving');
           break;
         case 'fight': {
+          const tone = ['', `s${winner(this.G, v)}`, `s${winner(this.G, v)}`, 'both', 'none', 'none'][v.r];
+          if (this.acting) { await this.fight({ ...v, text: fightText(this.G, v), tone }); break; }
           const a = this.pcs[v.a];
           if (a && !reduced()) {
             const dx = (this.x(v.cell) - this.x(v.from)) * this.c;
             const dy = (this.y(v.cell) - this.y(v.from)) * this.c;
             const k = Math.min(0.55, (0.6 * this.c) / Math.max(1, Math.hypot(dx, dy)));
-            a.firstChild?.animate([{ translate: '0 0' }, { translate: `${dx * k}px ${dy * k}px` }, { translate: '0 0' }], { duration: 300 / this.speed, easing: 'ease-out' });
+            this.body(a)?.animate([{ translate: '0 0' }, { translate: `${dx * k}px ${dy * k}px` }, { translate: '0 0' }], { duration: 300 / this.speed, easing: 'ease-out' });
           }
           await this.pause(140);
-          this.burst(v.cell, fightText(this.G, v), ['', `s${winner(this.G, v)}`, `s${winner(this.G, v)}`, 'both', 'none', 'none'][v.r]);
+          this.burst(v.cell, fightText(this.G, v), tone);
           await this.pause(300);
           break;
         }
         case 'dead':
           if (el) {
+            const seen = el.classList.contains('dead'); // 模型的動畫已經演過了
             el.classList.add('dead');
-            await this.pause(220);
+            await this.pause(seen ? 40 : 220);
           }
           break;
         case 'reveal':
@@ -480,7 +671,7 @@ export class BoardView {
           if (el) {
             const t = v.e === 'reveal' ? v.t : V.T[v.id];
             if (t < this.G.TYPES) this.face(v.id, t, 1);
-            if (!reduced()) el.firstChild?.animate([{ transform: 'rotateY(90deg)' }, { transform: 'rotateY(0)' }], { duration: 260 / this.speed });
+            if (!reduced()) this.body(el)?.animate([{ transform: 'rotateY(90deg)' }, { transform: 'rotateY(0)' }], { duration: 260 / this.speed });
             await this.pause(240);
           }
           break;
@@ -489,22 +680,28 @@ export class BoardView {
           await this.pause(320);
           break;
         case 'flak':
-          this.burst(v.cell, `防空擊落，${WINS[1 - this.G.sideOf(v.id)]}`, `s${1 - this.G.sideOf(v.id)}`);
+        case 'intercept': {
+          const both = ev.some((x) => x.e === 'dead' && x.id === v.by); // 戰鬥機互相攔截時兩敗俱傷
+          const side = 1 - this.G.sideOf(v.id);
+          const text = `${v.e === 'flak' ? '防空擊落' : '攔截成功'}，${both ? this.G.RESULT_NAME[3] : WINS[side]}`;
+          const tone = both ? 'both' : `s${side}`;
+          if (this.acting) { await this.fight({ a: v.by, d: v.id, r: both ? 3 : 1, cell: v.cell, text, tone, as: { [v.by]: this.G.T[v.e === 'flak' ? 'AA' : 'FTR'] } }); break; }
+          this.burst(v.cell, text, tone);
           await this.pause(300);
           break;
-        case 'intercept':
-          this.burst(v.cell, `攔截成功，${WINS[1 - this.G.sideOf(v.id)]}`, `s${1 - this.G.sideOf(v.id)}`);
-          await this.pause(300);
-          break;
+        }
         case 'splash':
+          this.spark(v.cell, 'blast');
           this.burst(v.cell, v.hit ? '波及' : '未受影響', v.hit ? 'win' : 'none');
           await this.pause(260);
           break;
         case 'neutral':
+          this.spark(v.cell, 'gas');
           this.burst(v.cell, '毒氣解除', 'none');
           await this.pause(260);
           break;
         case 'purge':
+          this.spark(v.cell, 'wash');
           this.burst(v.cell, '全面洗消', 'win');
           await this.pause(300);
           break;

@@ -12,6 +12,8 @@ const { IS_CAMP, IS_FIXED, IS_HQ, RANK, landOf, nameOf, nameOfType, sideOf } = G
 const ORDINAL = ['', '最低', '第八', '第七', '第六', '第五', '第四', '第三', '第二', '最高'];
 /** 棋子的軍階；不比軍階的回傳空字串。 */
 export const rankOf = (t) => (RANK[t] ? `軍階${ORDINAL[RANK[t]]}` : '');
+/** 模型旁邊的提示：軍階，或是為什麼沒有軍階。 */
+export const rankLine = (t) => (t >= G.TYPES ? '身分尚未公開' : RANK[t] ? `軍階：${ORDINAL[RANK[t]]}` : `不比軍階，${G.PIECES[t].group}`);
 
 /** 己方（或已亮明）棋子的說明。 */
 export function pieceCard(V, id, own) {

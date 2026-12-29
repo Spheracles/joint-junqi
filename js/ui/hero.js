@@ -1,4 +1,4 @@
-// 首頁主視覺：在真正的棋盤上緩慢重播一局示範棋譜，雙方都保持蓋牌。切換模式時換成另一種棋盤。
+// 首頁主視覺：在真正的棋盤上緩慢重播一局示範棋譜。從紅軍的角度看，藍軍蓋著牌。切換模式時換成另一種棋盤。
 import { BIOS } from '../data/bios.js';
 import { GUIDES } from '../data/guides.js';
 import { SHOWS } from '../data/shows.js';
@@ -15,7 +15,7 @@ const START = { army: 14, theater: 40 }; // 從兩軍已經接觸的中盤開始
 class Show {
   constructor(game) {
     this.game = game;
-    this.board = new BoardView({ game, controls: false, label: '示範對局的棋盤' });
+    this.board = new BoardView({ game, controls: false, looks: true, label: '示範對局的棋盤' });
     this.board.port.setAttribute('aria-hidden', 'true');
     this.board.port.removeAttribute('role');
     this.k = 0;
@@ -28,7 +28,7 @@ class Show {
     const { demos } = SHOWS[this.game];
     this.m = Match.fromRecord(demos[this.k++ % demos.length], 'replay');
     this.m.seek(START[this.game]);
-    this.board.sync(this.m.view('none'));
+    this.board.sync(this.m.view(0));
   }
 
   async run() {
@@ -44,7 +44,7 @@ class Show {
       }
       const ev = m.act(a);
       if (!ev) { this.next(); continue; }
-      await board.play(ev, m.view('none'));
+      await board.play(ev, m.view(0));
       await wait(a.k === 'end' ? 120 : 520);
     }
     this.running = false;

@@ -84,6 +84,21 @@
 .pc-eye { position: absolute; right: 6%; top: 8%; width: calc(var(--c) * .2); height: calc(var(--c) * .2); border-radius: 50%; background: var(--signal); box-shadow: 0 0 0 max(1px, calc(var(--c) * .03)) #0a2f3a; }
 .tiny .pc-b { width: 95%; height: 86%; font-size: calc(var(--c) * .43); letter-spacing: -.06em; }
 
+/* 模型方式：每枚棋子是一座小模型，站在格子上；比格子高，所以下面一排畫在前面 */
+.pc-m { position: absolute; left: 50%; bottom: calc(var(--c) * .01); width: calc(var(--c) * var(--fig)); translate: -50% 0; opacity: 0; pointer-events: none; }
+.pc.cast > .pc-m { opacity: 1; }
+.pc.cast > .pc-b { display: none; }
+.look-model .pc.moving { z-index: 99 !important; }
+.look-model .bv-map { z-index: 1; overflow: visible; clip-path: inset(calc(var(--c) * var(--rt) * -.9) 0 0); }
+.look-model .bv-last, .look-model .bv-hints { z-index: 1; }
+.look-model .framed > .bv-cols.far { z-index: 0; }
+.look-model .bv-stage:not(.framed) { padding-top: calc(var(--c) * var(--rt)); }
+.bv-tag { position: absolute; left: 0; top: 0; z-index: 9; display: grid; gap: 1px; padding: 6px 11px 7px; border: 2px solid var(--own); border-radius: 10px; background: #fffdf6f5; color: var(--deep); box-shadow: 0 3px 12px #0006; font-size: 13px; line-height: 1.35; white-space: nowrap; pointer-events: none; }
+.bv-tag[hidden] { display: none; }
+.bv-tag b { font-size: 16px; }
+.bv-tag.s0 { --own: #b3281a; }
+.bv-tag.s1 { --own: #1c539f; }
+
 /* 設施旗幟：顯示目前由誰控制 */
 .site::before, .site::after { content: ''; position: absolute; }
 .site::before { left: 4%; top: 1%; width: max(1px, calc(var(--c) * .045)); height: 40%; background: #fff; box-shadow: 0 0 2px #0008; }
@@ -125,6 +140,18 @@
 .burst.s1 b { background: #1c539f; }
 .burst.win b { background: #2f6a1d; }
 .burst.both b { background: #5c3f0a; }
+/* 模型交戰的舞台：浮在棋盤前面，點一下就跳過 */
+.bv-duel { position: absolute; z-index: 6; pointer-events: auto; cursor: pointer; }
+.bv-duel.bare { pointer-events: none; }
+.bv-duel canvas { display: block; width: 100%; height: 100%; }
+.bv-duel b { position: absolute; left: 50%; top: 5%; translate: -50% 0; padding: 3px 14px 4px; border-radius: 9px; background: var(--deep); color: #fff; font: 700 clamp(17px, calc(var(--c) * .42), 24px)/1.5 var(--body); white-space: nowrap; animation: verdict .2s cubic-bezier(.3, 1.6, .6, 1) both; }
+.bv-duel b.s0 { background: #b3281a; }
+.bv-duel b.s1 { background: #1c539f; }
+.bv-duel b.both { background: #5c3f0a; }
+@keyframes verdict { from { scale: .4; opacity: 0; } }
+/* 走動時像拿起棋子一樣跳一下 */
+.pc.moving > .pc-m { animation: hop var(--move) ease-in-out both; }
+@keyframes hop { 50% { translate: -50% -18%; } }
 @keyframes ring { from { scale: .3; opacity: 1; } to { scale: 1.5; opacity: 0; } }
 @keyframes rise { 0% { translate: 0 20%; opacity: 0; } 18%, 74% { translate: 0 -70%; opacity: 1; } to { translate: 0 -110%; opacity: 0; } }
 

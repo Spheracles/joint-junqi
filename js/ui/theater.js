@@ -12,6 +12,8 @@ const { BRANCH, BRANCH_NAME, FACILITIES, FACILITY_NAME, FAC_AT, IS_FIXED, PIECES
 const RANK_NAME = ['兵級', '排長級', '連長級', '營長級', '團長級', '旅長級', '師長級', '軍長級', '兵團司令級', '總司令'];
 /** 棋子的軍階；不比軍階的回傳空字串。 */
 export const rankOf = (t) => (RANK[t] >= 0 && t !== T.FLG ? `${t >= T.BB ? '登陸後視為' : ''}${RANK_NAME[RANK[t]]}` : '');
+/** 模型旁邊的提示：軍階，或是為什麼沒有軍階。 */
+export const rankLine = (t) => (t >= G.TYPES ? '身分尚未公開' : t === T.CIC ? '軍階：最高' : !rankOf(t) ? `不比軍階，${PIECES[t].group}` : t >= T.BB ? rankOf(t) : `軍階：${rankOf(t)}`);
 
 /** 己方（或已翻開）棋子的說明。 */
 export function pieceCard(V, id, own) {

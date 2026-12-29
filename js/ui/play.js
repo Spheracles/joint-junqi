@@ -4,6 +4,7 @@
 import { ai } from '../ai/client.js';
 import { voiceOf } from '../data/words.js';
 import { BoardView, flipButton } from './board-view.js';
+import { lookButton } from './look.js';
 import { resetView, splitBar, turnView, wayOf } from './layout.js';
 import { OrderPad } from './orders.js';
 import { Odds, warm } from './odds.js';
@@ -90,7 +91,7 @@ export class PlayScreen {
     const help = h('button', { type: 'button', class: 'iconbtn', 'aria-label': '規則速查', onclick: () => this.help() }, icon('book'));
     this.flagBtn = this.side >= 0 && h('button', { type: 'button', class: 'iconbtn', 'aria-label': '認輸', onclick: () => this.resign() }, icon('flag'));
     this.bar = h('div', { class: 'play-h' }, quit, this.roundText, h('span', { class: 'grow' }),
-      flipButton(this.board, () => { turnView(); this.face(); }), this.board.toggleButton(), help, this.soundBtn, this.flagBtn);
+      flipButton(this.board, () => { turnView(); this.face(); }), lookButton(), this.board.toggleButton(), help, this.soundBtn, this.flagBtn);
     this.el = h('div', { class: `play k-${this.kind} g-${m.game.key}`, style: { '--wide': 1 / this.board.B.tall } });
     this.pods = new Pods(this);
     const arena = h('div', { class: 'arena' }, this.pods.up, h('div', { class: 'play-board' }, this.board.el));
@@ -354,7 +355,17 @@ export class PlayScreen {
   }
 
   noise(ev) {
-    if (ev.some((v) => v.e === 'fight' || v.e === 'flak' || v.e === 'intercept')) sound.play('fight');
+    const { board } = this;
+    board.loud = true;
+    if (this.hot) {
+      // 同一台裝置輪流下時對手也聽得到，沒公開的棋種不能從聲音聽出來
+      const { T } = this.m.view('none');
+      board.hush = (id) => !(T[id] < this.m.game.TYPES);
+    }
+    const hit = ev.findIndex((v) => v.e === 'fight' || v.e === 'flak' || v.e === 'intercept');
+    if (hit >= 0 && board.acting) { // 交戰的聲音跟著模型的動作，這裡只管走過去的那一步
+      if (ev.slice(0, hit).some((v) => v.e === 'move')) sound.play('move');
+    } else if (hit >= 0) sound.play('fight');
     else if (ev.some((v) => v.e === 'reveal')) sound.play('reveal');
     else if (ev.some((v) => v.e === 'viol')) sound.play('warn');
     else if (ev.some((v) => v.e === 'move')) sound.play('move');
