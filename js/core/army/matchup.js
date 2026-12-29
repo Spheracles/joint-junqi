@@ -9,7 +9,7 @@ export function matchup(a, d) {
   if (IS_FIXED[a]) return { r: 0, how: a === T.FLG ? '軍旗不能移動，也不會主動攻擊。' : '地雷不能移動，只能等對手踩上來。', notes: [] };
   const notes = [];
   if (d === T.FLG) notes.push('奪下軍旗，立即獲勝。任何會走的棋子都能奪旗，炸彈也可以。');
-  else if (d === T.MIN && a !== T.BOM) notes.push(a === T.ENG ? '工兵排除地雷後，會留在那個位置。' : '地雷預設會留在原地；開局時若選了「同歸於盡」，地雷也會一起移除。');
+  else if (d === T.MIN && a !== T.BOM) notes.push(a === T.ENG ? '工兵排除地雷後，會留在那個位置。' : '地雷炸掉來犯的棋子後，自己也會一起移除。');
   else if (a === T.BOM || d === T.BOM) notes.push('炸彈不論主動攻擊或被攻擊，結果都一樣。');
   if (!IS_FIXED[d]) notes.push('對方待在行營裡時，不能攻擊。');
   return { r: clash(a, d), how: '走到對方所在的位置', notes };

@@ -9,7 +9,7 @@ for (const P of Object.values(GAMES)) {
   let total = 0;
   for (let g = 0; g < 40; g++) {
     const rand = rng(77 + g);
-    const S = P.newGame([randomDeploy(rand, P), randomDeploy(rand, P)], { rounds: 160, quiet: 100, mine: g % 2 ? 'gone' : 'stay' });
+    const S = P.newGame([randomDeploy(rand, P), randomDeploy(rand, P)], { rounds: 160, quiet: 100, mine: g % 5 ? 'gone' : 'stay' });
     const its = [Intel.start(S, 0), Intel.start(S, 1)];
     const pub = [Intel.start(S, 0), Intel.start(S, 1)]; // 只看公開資訊的旁觀者
     while (!S.over) {

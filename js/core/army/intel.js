@@ -11,7 +11,7 @@ export class Intel extends Belief {
   /** @param {number} side 觀察方；被推理的是另一方的 25 枚棋 */
   constructor(side) {
     super(side, GAME);
-    this.gone = false; // 地雷是否與來犯的棋子一起移除
+    this.gone = true; // 地雷炸過之後是否一起移除；只有舊棋譜會是 false
     this.fallen = -1; // 剛陣亡、還不知道是不是司令或軍旗的敵棋
   }
 

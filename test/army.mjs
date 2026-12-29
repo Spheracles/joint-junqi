@@ -119,9 +119,9 @@ const only = (set, text) => [...set].sort().join(' ') === text.split(' ').sort()
     go(S, a, 'D11');
     return [dead(S, a), dead(S, d), S.at[at('D11')] === a].join();
   };
-  ok('工兵排雷後留在該處', mine('ENG') === 'false,true,true' && mine('ENG', { mine: 'gone' }) === 'false,true,true');
-  ok('地雷留在原地：來犯者陣亡，地雷還在', order.slice(0, 8).every((x) => mine(x) === 'true,false,false'));
-  ok('地雷同歸於盡：兩枚都移除', order.slice(0, 8).every((x) => mine(x, { mine: 'gone' }) === 'true,true,false'));
+  ok('工兵排雷後留在該處', mine('ENG') === 'false,true,true' && mine('ENG', { mine: 'stay' }) === 'false,true,true');
+  ok('地雷炸掉來犯的棋子後一起移除', order.slice(0, 8).every((x) => mine(x) === 'true,true,false'));
+  ok('舊棋譜：地雷留在原地', order.slice(0, 8).every((x) => mine(x, { mine: 'stay' }) === 'true,false,false'));
   ok('炸彈可以炸掉地雷', mine('BOM') === 'true,true,false');
   const [, , S, ev, a, d] = fight('DIV', 'REG');
   ok('勝者進駐對方的位置', S.C[a] === at('C10') && S.at[at('C10')] === a && S.C[d] === -1);
@@ -218,7 +218,7 @@ for (let g = 0; g < 300; g++) {
   const deploys = [randomDeploy(rand, GAMES.army), randomDeploy(rand, GAMES.army)];
   for (const d of deploys) if (R.checkDeploy(d)) throw new Error(R.checkDeploy(d));
   if (R.packDeploy(R.unpackDeploy(deploys[0])) !== deploys[0]) throw new Error('佈陣字串無法還原');
-  const cfg = { mine: g % 2 ? 'gone' : 'stay', rounds: 200, quiet: 40 };
+  const cfg = { mine: g % 5 ? 'gone' : 'stay', rounds: 200, quiet: 40 }; // stay 只剩舊棋譜會用到
   const S = R.newGame(deploys, cfg);
   const log = [];
   while (!S.over) {

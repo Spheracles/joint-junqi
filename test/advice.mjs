@@ -11,7 +11,7 @@ const off = Number(process.argv[2] || 0);
 const until = Date.now() + Number(process.argv[3] || 30) * 1000;
 const game = process.argv[4] || 'theater';
 const { CELLS, allActions, anyAction, isLegal, orderPath } = GAMES[game];
-const cfgOf = (g) => (game === 'army' ? { game, mine: g % 2 ? 'gone' : 'stay', rounds: 80, quiet: 25 } : { game, mode: g % 4 === 3 ? 'single' : 'joint', rounds: 60, quiet: 25 });
+const cfgOf = (g) => (game === 'army' ? { game, mine: g % 5 ? 'gone' : 'stay', rounds: 80, quiet: 25 } : { game, mode: g % 4 === 3 ? 'single' : 'joint', rounds: 60, quiet: 25 });
 const faults = new Map();
 const kinds = {};
 let games = 0;

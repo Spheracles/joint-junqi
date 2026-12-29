@@ -63,7 +63,7 @@ function game(seed, cfg, smart) {
 
 const RUNS = {
   theater: [10, (g) => ({ game: 'theater', mode: g % 3 ? 'joint' : 'single', rounds: 150, quiet: 40 })],
-  army: [40, (g) => ({ game: 'army', mine: g % 3 ? 'stay' : 'gone', rounds: 200, quiet: 40 })],
+  army: [40, () => ({ game: 'army', rounds: 200, quiet: 40 })],
 };
 for (const [key, [games, cfg]] of Object.entries(RUNS)) {
   const t0 = Date.now();

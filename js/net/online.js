@@ -10,6 +10,7 @@ import { flag } from '../ui/title.js';
 import { dropTab, loadTab, saveTab } from '../ui/store.js';
 import { cleanInfo, cleanName, describe, inClaude, isId, lobby, tableId } from './lobby.js';
 import { Table } from './table.js';
+import { VERSION } from './version.js';
 
 const DEPLOY_SECONDS = 120;
 const GRACE = 15000; // 對手仍在線上時，額外等待的網路與動畫時間
@@ -55,7 +56,7 @@ export class Online {
 
   saved() {
     const s = loadTab('online');
-    return s && Date.now() - s.at < KEEP && cleanInfo(s.info) ? s : null;
+    return s && s.v === VERSION && Date.now() - s.at < KEEP && cleanInfo(s.info) ? s : null; // 改版前的桌子已經接不回去
   }
 
   // ── 房間 ──
@@ -418,7 +419,7 @@ export class Online {
       dropTab('online');
       return;
     }
-    saveTab('online', { at: Date.now(), info: this.table.info, seat: this.seat, tok: this.tok, key: this.key, nick: this.nick, both: [this.table.write(0), this.table.write(1)] });
+    saveTab('online', { v: VERSION, at: Date.now(), info: this.table.info, seat: this.seat, tok: this.tok, key: this.key, nick: this.nick, both: [this.table.write(0), this.table.write(1)] });
   }
 
   /** 用保存的資料坐回原來的位子。 */

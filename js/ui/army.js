@@ -64,12 +64,10 @@ export const homeCell = (side) => G.cellOf(side ? 'C10' : 'C3');
 
 // ── 開局選項：[設定欄位, 標題, { 代號: [名稱, 說明, 規則設定] }] ──
 export const OPTIONS = [
-  ['mine', '地雷', {
-    stay: ['留在原地', '炸掉來犯的棋子後，地雷仍然有效。', { mine: 'stay' }],
-    gone: ['同歸於盡', '炸掉來犯的棋子後，地雷也一起移除。', { mine: 'gone' }],
-  }],
   ['length', '對局長度', {
     full: ['完整對局', '最多 200 回合，通常 10 到 30 分鐘就會分出勝負。', { rounds: 200, quiet: 40 }],
     fast: ['快局', '最多 50 回合，時間到由裁判依剩餘兵力判定。', { rounds: 50, quiet: 20 }],
   }],
 ];
+/** 已經取消、只會出現在舊棋譜裡的規則：[設定欄位, 內容, 名稱]。 */
+export const RETIRED = [['mine', 'stay', '地雷留在原地']];

@@ -39,7 +39,7 @@ export function hintFigure(game) {
   const { demos, hint } = SHOWS[game];
   const board = new BoardView({ game, controls: false, label: '示範盤面' });
   const note = h('div', { class: 'fig-t', 'aria-live': 'polite' });
-  const m = Match.fromRecord(demos[0], 'replay');
+  const m = Match.fromRecord(demos[hint.demo || 0], 'replay');
   m.seek(hint.n);
   const S = m.view(0);
   let view = () => {};

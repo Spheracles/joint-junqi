@@ -21,8 +21,9 @@ function play([red, blue], seed, game) {
   while (!m.over) {
     const side = m.S.side;
     const V = m.view(side);
-    const { a } = host.think({ key: m.seats[side].key, V, intel: m.its[side].toJSON(), foeP: m.foeGuess(side) });
+    const { a, why } = host.think({ key: m.seats[side].key, V, intel: m.its[side].toJSON(), foeP: m.foeGuess(side), why: 'mind' });
     const ev = m.act(a);
+    if (why) m.credit(side, why.model);
     m.seats.forEach((s, k) => { if (k === side) host.note({ key: s.key, V, a }); host.feel({ key: s.key, ev, side: k }); });
   }
   return m;

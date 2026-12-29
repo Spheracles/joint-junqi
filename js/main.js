@@ -14,8 +14,8 @@ import { ORDER, openPerson, peoplePage } from './ui/people.js';
 import { score, soundButton } from './ui/music.js';
 import { PlayScreen } from './ui/play.js';
 import { ReplayScreen } from './ui/replay.js';
-import { lastGame, unfinished } from './ui/saved.js';
-import { cfgOf, drawSide, newSeed } from './ui/setup.js';
+import { lastGame, renew, unfinished } from './ui/saved.js';
+import { cfgOf, drawSide, newSeed, retired } from './ui/setup.js';
 import { SKINS } from './ui/skins.js';
 import { SIDE_NAME } from './ui/tell.js';
 import { setTitle } from './ui/title.js';
@@ -115,9 +115,12 @@ const app = {
     const cur = unfinished(mode());
     if (!cur || !(await app.free())) return;
     try {
-      const m = Match.fromRecord(cur.rec);
+      const rec = renew(cur.rec);
+      const m = Match.fromRecord(rec);
       m.seek(m.script.length);
       app.begin(m, { side: cur.side, adviser: cur.adviser }, cur.rec.kind === 'hotseat' ? 'pvp' : 'pve');
+      const old = retired(rec.cfg);
+      if (old.length) toast(`這一局會照開局時的規則下完：${old.join('、')}`);
     } catch (e) {
       console.error(e);
       toast('這份存檔無法讀取');

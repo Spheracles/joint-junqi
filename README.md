@@ -28,7 +28,7 @@
 
 陸軍棋各地的規則略有出入，這裡採用台灣常見的雙人暗棋，完整內容寫在遊戲概覽的「規則介紹」。各地說法不一的地方，這一版的做法是：
 
-- 地雷炸過之後預設留在原地；開局時可以改成「同歸於盡」。
+- 地雷炸掉來犯的棋子後，自己也一起移除；工兵排雷則不受損傷。
 - 任何會走的棋子都可以奪旗，炸彈也可以，不必先排除全部地雷。
 - 一般棋子在鐵路上只能直行，只有工兵能轉彎；兩者距離都不限。
 - 行營開局時空著，待在裡面的棋子不受任何攻擊；進了大本營的棋子不能再移動。
@@ -83,6 +83,7 @@
     node test/random.mjs
     node test/art.mjs
     node test/speeches.mjs
+    node test/saves.mjs
     node test/advice.mjs 0 30 theater
     node test/advice.mjs 0 30 army
     node test/arena.mjs 12 test/set_personas.mjs

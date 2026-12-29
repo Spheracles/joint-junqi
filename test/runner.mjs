@@ -21,7 +21,7 @@ let plies = 0;
 const flat = new Float64Array(PER_SIDE * G.TYPES).map((_, i) => G.COUNT[i % G.TYPES] / PER_SIDE);
 for (let g = 0; g < 120; g++) {
   const rand = rng(9000 + g);
-  const S = G.newGame([randomDeploy(rand, G), randomDeploy(rand, G)], { mine: g % 2 ? 'gone' : 'stay', rounds: 120, quiet: 30 });
+  const S = G.newGame([randomDeploy(rand, G), randomDeploy(rand, G)], { mine: g % 5 ? 'gone' : 'stay', rounds: 120, quiet: 30 });
   const run = new Runner(S, flat, flat);
   run.deal(S.T.slice(PER_SIDE));
   run.T.set(run.W);

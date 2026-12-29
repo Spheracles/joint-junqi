@@ -35,7 +35,7 @@ for (const id of ['', undefined, 'nobody', 'constructor']) assert.equal(speechOf
 
 // 用過的心智模型與幕僚會跟著棋譜一起保存；舊棋譜沒有這兩項也能讀
 for (const game of Object.keys(GAMES)) {
-  const old = SHOWS[game].demos[0];
+  const { used, staff, ...old } = SHOWS[game].demos[0];
   const m = Match.fromRecord(old);
   assert.deepEqual(m.used, [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
   m.staff = 'zhuge';

@@ -51,9 +51,9 @@ export const IS_FIXED = Uint8Array.from([...PIECES.map((p) => (p.id === T.MIN ||
  * 判定一次交戰。
  * @param {number} a 進攻棋代碼
  * @param {number} d 防守棋代碼
- * @param {boolean} gone 地雷採「同歸於盡」：炸掉來犯的棋子後，地雷也一起移除
+ * @param {boolean} gone 地雷炸掉來犯的棋子後一起移除；只有重播改版前的舊棋譜才會是 false
  */
-export function clash(a, d, gone = false) {
+export function clash(a, d, gone = true) {
   if (d === T.FLG) return WIN;
   if (a === T.BOM || d === T.BOM) return BOTH;
   if (d === T.MIN) return a === T.ENG ? WIN : gone ? BOTH : LOSE;

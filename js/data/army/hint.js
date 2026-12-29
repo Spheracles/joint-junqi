@@ -1,2 +1,2 @@
-// 由 tools/make_hint.mjs 產生：示範棋譜第幾步、用哪四枚棋子說明提示。
-export const HINT = {"n":46,"road":13,"rail":10,"eng":6,"hit":11};
+// 由 tools/make_hint.mjs 產生：用第幾份示範棋譜的第幾步、哪四枚棋子說明提示。
+export const HINT = {"demo":2,"n":48,"road":7,"rail":22,"eng":12,"hit":18};

@@ -8,8 +8,8 @@ import { MAX_VIOLATIONS } from '../rules.js';
 export { MAX_VIOLATIONS, TURN_SECONDS } from '../rules.js';
 
 export const PIECE_MAX = PER_SIDE * 2; // 50
-/** mine：地雷炸掉來犯的棋子後留在原地（stay），或一起移除（gone）。 */
-export const DEFAULT_CONFIG = { game: 'army', mine: 'stay', rounds: 200, quiet: 40 };
+/** mine：地雷炸掉來犯的棋子後一起移除（gone）。改版前的棋譜可能記著 stay，也就是地雷留在原地，只為了照原樣重播而保留。 */
+export const DEFAULT_CONFIG = { game: 'army', mine: 'gone', rounds: 200, quiet: 40 };
 export const sideOf = (id) => (id < PER_SIDE ? 0 : 1);
 /** 裁判計分時，差距小於這個點數就判和。 */
 export const CLOSE = 12;

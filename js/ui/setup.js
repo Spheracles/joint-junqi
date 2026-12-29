@@ -67,8 +67,10 @@ function chosen(cfg) {
 }
 /** 別人送來的規則設定：只留下這裡提供的選項。 */
 export const cleanCfg = (cfg) => Object.assign({ game: gameOf(cfg).key }, ...chosen(cfg).map(([, pick]) => pick[2]));
-/** 對局的規則設定 → 看得懂的短句，例如「陸軍棋，地雷同歸於盡，快局」。預設的規則不必提。 */
-export const cfgText = (cfg) => [gameOf(cfg).name, ...chosen(cfg).filter(([, pick, first]) => pick !== first).map(([label, [name]]) => (label === '地雷' ? label + name : name))].join('，');
+/** 這份設定用到哪些已經取消的規則；只有舊棋譜會有。 */
+export const retired = (cfg) => (SKINS[gameOf(cfg).key].RETIRED || []).filter(([key, value]) => cfg?.[key] === value).map(([, , name]) => name);
+/** 對局的規則設定 → 看得懂的短句，例如「陸軍棋，快局」。預設的規則不必提。 */
+export const cfgText = (cfg) => [gameOf(cfg).name, ...retired(cfg), ...chosen(cfg).filter(([, pick, first]) => pick !== first).map(([, [name]]) => name)].join('，');
 
 export const drawSide = (v) => (v === 'any' ? (Math.random() < 0.5 ? 0 : 1) : Number(v));
 export const newSeed = () => (Math.random() * 1e9) | 0;
