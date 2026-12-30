@@ -61,8 +61,13 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 [data-pods='full'] .pod-i { width: min(100%, 23dvh); height: auto; aspect-ratio: 1; }
 [data-pods='full'] .pod .say { min-height: 4.5em; }
 [data-pods='full'] .pod > * { flex: none; }
-[data-pods='full'] .pod > .pod-d { min-height: 62px; flex: 0 1 auto; display: flex; flex-direction: column; }
-[data-pods='full'] .pod .lost { min-height: 0; overflow: auto; scrollbar-width: thin; margin-top: 3px; }
+[data-pods='full'] .pod > .pod-d { min-height: 84px; flex: 0 1 auto; display: flex; flex-direction: column; }
+[data-pods='full'] .pod .lost { min-height: 0; overflow: hidden auto; overscroll-behavior: contain; margin-top: 3px; }
+/* 放不下時的卷軸：一直看得見，不會像系統預設那樣自動隱藏 */
+[data-pods='full'] :is(.pod, .lost)::-webkit-scrollbar { width: 10px; }
+[data-pods='full'] :is(.pod, .lost)::-webkit-scrollbar-track { border-radius: 5px; background: #ffffff1f; }
+[data-pods='full'] :is(.pod, .lost)::-webkit-scrollbar-thumb { border-radius: 5px; background: #d9c08a; }
+@supports not selector(::-webkit-scrollbar) { [data-pods='full'] :is(.pod, .lost) { scrollbar-color: #d9c08a #ffffff1f; } }
 [data-pods='full'] .pod-now { display: none; }
 [data-pods='full'] .pod-b { inset: 0 0 auto; height: min(23dvh, 45%); }
 
@@ -432,17 +437,19 @@ span.pod-i { display: grid; place-items: center; color: #a9c3c4; }
 .roomy[data-pods='full'] .pod-slot.up { flex: 0 1 auto; min-height: 220px; }
 .roomy[data-pods='full'] .wing:has(> .ctx.ask) .pod-slot.up { min-height: 0; }
 .roomy[data-pods='full'] .pod-slot.low { flex: 0 1 auto; min-height: 220px; margin-top: auto; }
-.roomy[data-pods='full'] .pod { display: grid; grid-template-columns: minmax(0, min(23dvh, 100% - 84px)) minmax(0, 1fr); grid-template-rows: repeat(4, max-content) minmax(0, 1fr); }
+.roomy[data-pods='full'] .pod { display: grid; grid-template-columns: minmax(0, min(23dvh, 100cqw - 106px)) minmax(0, 1fr); grid-template-rows: repeat(4, max-content) minmax(0, 1fr); }
 .roomy[data-pods='full'] .pod > :not(.pod-i, .pod-a) { grid-column: 1 / -1; }
 .roomy[data-pods='full'] .pod { overflow: hidden; }
 .roomy[data-pods='full'] .pod-i { width: 100%; }
-[data-pods='full'] .tight .tile.mini { --c: 26px; }
 .roomy[data-pods='full'] .pod.beside { grid-template-rows: repeat(4, max-content) minmax(0, 1fr); }
 .roomy[data-pods='full'] .pod.beside > .pod-i { grid-row: 1 / 3; }
 .roomy[data-pods='full'] .pod.beside > .pod-h { grid-area: 1 / 2; }
 .roomy[data-pods='full'] .pod.beside > .pod-a { grid-area: 2 / 2; }
 .roomy[data-pods='full'] .pod.beside .chips { flex-flow: row wrap; }
 .roomy[data-pods='full'] .pod.beside > .say { min-height: 0; }
+.roomy[data-pods='full'] .pod.lean > .pod-t:has(.pod-m) { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.roomy[data-pods='full'] .pod.lean > .pod-t:has(.pod-m):not(:has(.on)), .roomy[data-pods='full'] .lean .pod-m li:not(.on) { display: none; }
+.roomy[data-pods='full'] .pod.roll { grid-template-rows: repeat(5, max-content); overflow: hidden auto; }
 @container (min-width: 360px) {
   .roomy[data-pods='full'] .pod.beside > .pod-i { grid-row: 1 / 4; }
   .roomy[data-pods='full'] .pod.beside > .say { grid-column: 2; }

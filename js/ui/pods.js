@@ -121,19 +121,24 @@ export class Pods {
     const key = gone.join();
     if (pod.key === key) return;
     pod.key = key;
-    if (gone.length < pod.gone.length) pod.el.classList.remove('tight', 'beside'); // 重播往回跳
+    if (gone.length < pod.gone.length) pod.el.classList.remove('beside'); // 重播往回跳
+    const at = pod.lost.scrollTop;
     pod.gone = gone;
     put(pod.lost, gone.length ? gone.map((t) => tile(this.sc.m.game, t, k, 'mini')) : h('p', { class: 'pod-0', text: '尚無損失' }));
+    pod.lost.scrollTop = at; // 正在往下看時不要跳回最上面
   }
 
-  /** 人物卡隨陣亡棋子往下延伸，肖像大小不變；延伸到畫面盡頭還放不下時，先把陣亡棋子排得密一點，再把姓名移到肖像旁邊的空位。
-   *  排法改了就維持下去，免得點選棋子時跳來跳去；fresh 為重新決定。 */
+  /** 人物卡隨陣亡棋子往下延伸，肖像大小不變；延伸到畫面盡頭還放不下時，先把姓名移到肖像旁邊的空位，再不夠就捲動陣亡棋子；棋子的大小不變。
+   *  姓名移過去就留在那裡，免得點選棋子時跳來跳去；fresh 為重新決定。
+   *  很矮的視窗連兩排棋子都放不下，才只列目前的戰術思維（lean），或捲動整張卡（roll）。 */
   fit(fresh = false) {
     if (this.sc.el.dataset.pods !== 'full') return;
     for (const { el, lost } of this.list) {
-      if (fresh) el.classList.remove('tight', 'beside');
-      const over = () => lost.scrollHeight > lost.clientHeight + 1 || el.scrollHeight > el.clientHeight + 1;
-      for (const step of ['tight', 'beside']) if (over()) el.classList.add(step);
+      el.classList.remove('lean', 'roll', ...(fresh ? ['beside'] : []));
+      const cut = () => el.scrollHeight > el.clientHeight + 1;
+      if (lost.scrollHeight > lost.clientHeight + 1 || cut()) el.classList.add('beside');
+      if (cut()) el.classList.add('lean');
+      if (cut()) el.classList.add('roll');
     }
   }
 
