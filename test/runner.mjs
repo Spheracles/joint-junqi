@@ -1,5 +1,5 @@
 // 陸軍棋的快速推演不經過規則引擎，這裡逐步比對：走法、交戰結果與結束時機都要和引擎相同；
-// 另外確認 12 位人物的佈陣全部合法。
+// 另外確認 13 位人物的佈陣全部合法。
 import { GAMES } from '../js/core/games.js';
 import { Runner } from '../js/ai/army/deep.js';
 import { ARMY_PERSONAS } from '../js/ai/army/personas.js';

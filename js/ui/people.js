@@ -1,11 +1,11 @@
-// 人物介紹：12 位 AI 的歷史簡介、棋風與五個心智模型。
+// 人物介紹：13 位 AI 的歷史簡介、棋風與五個心智模型。
 import { GAMES } from '../core/games.js';
 import { BIOS } from '../data/bios.js';
 import { bioOf, radarOf, voiceOf } from '../data/words.js';
 import { button, dialog, h, put } from './dom.js';
 import { mode, modeSwitch } from './mode.js';
 
-export const ORDER = ['sunwu', 'zhuge', 'chinggis', 'jeanne', 'takenaka', 'napoleon', 'shidakai', 'kimyusin', 'constantine', 'sennacherib', 'rommel', 'catherine'];
+export const ORDER = ['sunwu', 'zhuge', 'chinggis', 'jeanne', 'takenaka', 'napoleon', 'shidakai', 'kimyusin', 'constantine', 'sennacherib', 'rommel', 'catherine', 'yangming'];
 
 /** 六項棋風，各以五格表示。 */
 export const traits = (id, game) => h('ul', { class: 'traits' }, radarOf(game, id).map(([name, n]) => h('li', { 'aria-label': `${name} ${n}／5` },
@@ -36,7 +36,7 @@ export function openPerson(id, go) {
 
 export function peoplePage(root, go) {
   put(root, h('div', { class: 'wrap page-h' }, h('h1', { text: '人物介紹' }), modeSwitch()), h('div', { class: 'wrap page' },
-    h('p', { class: 'lead', text: '十二位人物既是對手，也可以當你的幕僚。每一位都有五個心智模型，會真正影響棋子怎麼走。點開人物，可以閱讀歷史簡介，以及這些想法在棋盤上的樣子；兩種模式的下法各不相同。' }),
+    h('p', { class: 'lead', text: '十三位人物既是對手，也可以當你的幕僚。每一位都有五個心智模型，會真正影響棋子怎麼走。點開人物，可以閱讀歷史簡介，以及這些想法在棋盤上的樣子；兩種模式的下法各不相同。' }),
     h('ul', { class: 'cast' }, ORDER.map((id) => {
       const b = BIOS[id];
       return h('li', null, h('button', { type: 'button', class: 'person', onclick: () => openPerson(id, go) },

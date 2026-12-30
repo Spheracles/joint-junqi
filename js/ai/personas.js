@@ -1,4 +1,4 @@
-// 12 位 AI 的棋風：權重、佈陣風格、五個心智模型。
+// 13 位 AI 的棋風：權重、佈陣風格、五個心智模型。
 // 每個模型有 when（何時啟動、強度）與 score（替一個候選行動加減分）。
 // 加分真的會改變選擇，也會被幕僚拿來說明「這一步是哪個模型想出來的」。
 //
@@ -174,6 +174,19 @@ export const PERSONAS = [
       { score: (f) => 0.4 * Math.min(3, f.support) + atk(f) * (f.support >= 1 ? 1.4 * f.pw : -0.8) },
       { when: (c) => (c.mood > 0.2 ? 1.3 : 0.9), score: (f) => officer(f) * (atk(f) * (f.pw > 0.75 ? 2.6 * f.pw : -1.2) + 0.2 * pos(f.adv)) },
       { score: (f) => 0.8 * f.joint * (atk(f) ? f.pw : 0.5) + (f.b === NAVY ? 1.1 * atk(f) * f.pw : 0) + 0.5 * f.fresh * (f.adv > 0 ? 1 : 0) },
+    ],
+  },
+  {
+    id: 'yangming',
+    weights: { info: 1.15, risk: 0.9, chance: 0.58, adv: 1.15, support: 0.8, site: 1.1, noise: 0.22, guard: 1.05 },
+    style: { flag: [1, 1.4, 1], guard: 1.1, mass: 1.1, decoy: 0.7 },
+    radar: [4, 4, 4, 4, 3, 3],
+    models: [
+      { score: (f) => atk(f) * ((sure(f) > 0.7 ? 1.8 * f.pw : 0) - 3 * pos(0.55 - sure(f))) },
+      { when: (c) => (c.opening || c.known < 0.5 ? 1.2 : 0.8), score: (f) => 0.6 * rec(f) * f.info + junior(f) * (0.2 * pos(f.adv) + 0.8 * atk(f) * f.pw) + 0.07 * f.dChance + 0.7 * f.again * mov(f) * (f.adv > 0 ? 1 : 0) },
+      { when: (c) => (c.mood < -0.3 || c.siege > 0.3 || c.threat > 40 ? 1.5 : 0.6), score: (f) => atk(f) * 2.2 * f.pw + 0.16 * neg(f.dThreat) + 0.3 * f.grd },
+      { score: (f) => atk(f) * f.pw * (2.4 - 1.1 * f.guards) + mov(f) * (f.foes === 0 ? 0.4 : -0.1 * f.foes) * pos(f.adv) },
+      { when: (c) => (c.lead > 0.05 ? 1.3 : 0.9), score: (f) => atk(f) * (f.gain >= 1.2 * f.loss ? 1.4 : -2) + 0.35 * f.site + 0.12 * neg(f.dThreat) },
     ],
   },
 ];
