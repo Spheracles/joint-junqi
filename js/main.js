@@ -11,7 +11,7 @@ import { Match } from './ui/match.js';
 import { mode, setMode } from './ui/mode.js';
 import { overviewPage } from './ui/overview.js';
 import { ORDER, openPerson, peoplePage } from './ui/people.js';
-import { score, soundButton } from './ui/music.js';
+import { rewind, score, soundButton } from './ui/music.js';
 import { PlayScreen } from './ui/play.js';
 import { ReplayScreen } from './ui/replay.js';
 import { lastGame, renew, unfinished } from './ui/saved.js';
@@ -41,6 +41,7 @@ function go(page, opts = null) {
 
 /** 換上新的對局畫面；舊的會先收掉。 */
 function show(make, back) {
+  if (!screen) rewind();
   screen?.destroy();
   if (back) home = back;
   put(stage);
