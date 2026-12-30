@@ -195,6 +195,7 @@ export class OrderPad {
     // 陸海空全域平常不佔位置，點了棋子才出現，看完可以關掉
     if (sc.desk) put(sc.ctx, card && !this.pend && h('button', { type: 'button', class: 'iconbtn ctx-x', 'aria-label': '關閉棋子資料', onclick: () => { this.look = -1; this.reset(); } }, icon('close')), card || end);
     else put(sc.ctx, card || sc.idleCard());
+    sc.pods.fit(); // 棋子資料會佔用人物卡下方的位置
     this.bring(y);
   }
 

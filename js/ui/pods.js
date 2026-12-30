@@ -26,9 +26,14 @@ export class Pods {
     this.shapes = screen.skin.ROOMY ? ROOMY : SHAPES;
     this.onShape = () => this.reshape();
     this.shapes.forEach(([, q]) => q.addEventListener('change', this.onShape));
+    this.onSize = () => this.fit(true);
+    addEventListener('resize', this.onSize);
   }
 
-  destroy() { this.shapes.forEach(([, q]) => q.removeEventListener('change', this.onShape)); }
+  destroy() {
+    this.shapes.forEach(([, q]) => q.removeEventListener('change', this.onShape));
+    removeEventListener('resize', this.onSize);
+  }
 
   /** 這個座位由誰代表：電腦人物、玩家的幕僚，或玩家自己。 */
   who(seat, k) {
@@ -116,9 +121,20 @@ export class Pods {
     const key = gone.join();
     if (pod.key === key) return;
     pod.key = key;
+    if (gone.length < pod.gone.length) pod.el.classList.remove('tight', 'beside'); // 重播往回跳
     pod.gone = gone;
-    pod.el.classList.toggle('many', gone.length > 24); // 陣亡的多了就縮小肖像，把位置讓給棋子
     put(pod.lost, gone.length ? gone.map((t) => tile(this.sc.m.game, t, k, 'mini')) : h('p', { class: 'pod-0', text: '尚無損失' }));
+  }
+
+  /** 人物卡隨陣亡棋子往下延伸，肖像大小不變；延伸到畫面盡頭還放不下時，先把陣亡棋子排得密一點，再把姓名移到肖像旁邊的空位。
+   *  排法改了就維持下去，免得點選棋子時跳來跳去；fresh 為重新決定。 */
+  fit(fresh = false) {
+    if (this.sc.el.dataset.pods !== 'full') return;
+    for (const { el, lost } of this.list) {
+      if (fresh) el.classList.remove('tight', 'beside');
+      const over = () => lost.scrollHeight > lost.clientHeight + 1 || el.scrollHeight > el.clientHeight + 1;
+      for (const step of ['tight', 'beside']) if (over()) el.classList.add(step);
+    }
   }
 
   /** 完整內容的視窗。 */

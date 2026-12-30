@@ -85,6 +85,7 @@ export class Desk {
     if (this.now === 'net') this.paint();
     sc.talk?.end();
     this.settle();
+    sc.pods.fit(true);
     this.turn();
   }
 
