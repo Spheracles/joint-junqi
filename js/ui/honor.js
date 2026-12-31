@@ -17,7 +17,7 @@ export function honorOf(m) {
   const speech = id && speechOf(id, { why: over.why, used: m.used[over.w], key: m.id });
   if (!speech) return null;
   const bio = bioOf(m.game.key, id);
-  return { id, side: over.w, staff: !seat.persona, name: bio.name, text: speech.text, model: bio.models[speech.mind], aside: bio.aside };
+  return { id, side: over.w, staff: !seat.persona, name: bio.name, text: speech.text, model: bio.models[speech.mind] };
 }
 
 /** 勝利感言的卡片。 */
@@ -26,8 +26,8 @@ export function honorCard(m) {
   if (!x) return null;
   return h('figure', { class: `honor s${x.side}` }, h('div', { class: 'honor-in' },
     h('img', { src: `img/people/${x.id}.webp`, alt: '', width: 96, height: 96 }),
-    h('figcaption', null, h('b', { text: x.aside ? '對局總評' : '勝利感言' }), h('strong', { text: x.name }), h('span', { class: `tag s${x.side}`, text: x.staff ? `${SIDE_NAME[x.side]}幕僚` : SIDE_NAME[x.side] })),
-    h('blockquote', { text: x.aside ? x.text : `「${x.text}」` }),
+    h('figcaption', null, h('b', { text: '勝利感言' }), h('strong', { text: x.name }), h('span', { class: `tag s${x.side}`, text: x.staff ? `${SIDE_NAME[x.side]}幕僚` : SIDE_NAME[x.side] })),
+    h('blockquote', { text: `「${x.text}」` }),
     x.model && h('p', { class: 'small' }, '心智模型　', h('strong', { text: x.model[0] }), h('span', { class: 'muted', text: `　${x.model[1]}` }))));
 }
 
