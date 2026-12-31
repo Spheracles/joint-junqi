@@ -2,14 +2,14 @@
 import { GAMES } from '../core/games.js';
 import { BIOS } from '../data/bios.js';
 import { bioOf, radarOf, voiceOf } from '../data/words.js';
-import { button, dialog, h, put } from './dom.js';
+import { button, dialog, h, put, s } from './dom.js';
 import { mode, modeSwitch } from './mode.js';
 
 export const ORDER = ['sunwu', 'zhuge', 'chinggis', 'jeanne', 'takenaka', 'napoleon', 'shidakai', 'kimyusin', 'constantine', 'sennacherib', 'rommel', 'catherine', 'yangming', 'franco'];
 
-/** 六項棋風，各以五格表示。 */
+/** 六項棋風，各以五格表示。格子用 SVG 填色：手機瀏覽器的強制深色模式會把一般底色壓暗，SVG 的填色則會保留。 */
 export const traits = (id, game) => h('ul', { class: 'traits' }, radarOf(game, id).map(([name, n]) => h('li', { 'aria-label': `${name} ${n}／5` },
-  h('span', { text: name }), h('i', { 'aria-hidden': 'true' }, Array.from({ length: 5 }, (_, k) => h('b', { class: k < n ? 'on' : null }))))));
+  h('span', { text: name }), h('i', { 'aria-hidden': 'true' }, Array.from({ length: 5 }, (_, k) => s('svg', { class: k < n ? 'on' : null }, s('rect', { width: '100%', height: '100%', rx: 3 })))))));
 
 function detail(id, go) {
   const game = mode();
