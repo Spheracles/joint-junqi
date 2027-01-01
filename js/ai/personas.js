@@ -1,4 +1,4 @@
-// 16 位 AI 的棋風：權重、佈陣風格、五個心智模型。
+// 17 位 AI 的棋風：權重、佈陣風格、五個心智模型。
 // 每個模型有 when（何時啟動、強度）與 score（替一個候選行動加減分）。
 // 加分真的會改變選擇，也會被幕僚拿來說明「這一步是哪個模型想出來的」。
 //
@@ -226,6 +226,19 @@ export const PERSONAS = [
       { score: (f) => officer(f) * (atk(f) * (f.pw > 0.6 ? 1.9 * f.pw : -0.8) + 0.35 * pos(f.adv)) + 0.25 * f.info },
       { score: (f) => 0.95 * f.joint * (atk(f) ? f.pw : 0.55) + 0.2 * Math.min(3, f.support) },
       { when: (c) => (c.lead > 0.03 || c.opening ? 1.2 : 0.8), score: (f) => 0.5 * f.site + 1.0 * f.hub * mov(f) },
+    ],
+  },
+  {
+    id: 'sessai',
+    weights: { loss: 1.08, risk: 0.93, support: 1.05, guard: 1.15, site: 1.2, adv: 1.1, chance: 0.57, noise: 0.2, high: 1.12 },
+    style: { flag: [1, 1.6, 1], guard: 1.3, coast: 1.1, mass: 1.1 },
+    radar: [2, 5, 4, 2, 4, 5],
+    models: [
+      { score: (f) => 0.14 * Math.min(3, f.support) + 0.45 * f.joint * (atk(f) ? f.pw : 0.3) },
+      { when: (c) => (c.threat > 25 || c.siege > 0.3 || c.opening ? 1.3 : 0.8), score: (f) => 0.19 * neg(f.dThreat) - 0.08 * pos(f.dThreat) + 0.4 * f.grd },
+      { score: (f) => atk(f) * (f.gain > 1.5 * f.loss ? 2.4 * f.pw : -1.1) + 0.05 * f.dChance },
+      { when: (c) => (c.lead > 0 ? 1.2 : 0.9), score: (f) => 0.6 * f.site + 0.9 * f.hub * mov(f) },
+      { score: (f) => junior(f) * (1.3 * atk(f) * f.pw + 0.4 * pos(f.adv)) + 1.0 * f.fresh * (f.adv > 0 ? 1 : 0) + 0.3 * rec(f) * f.info },
     ],
   },
 ];

@@ -1,11 +1,11 @@
-// 人物介紹：16 位 AI 的歷史簡介、棋風與五個心智模型。
+// 人物介紹：17 位 AI 的歷史簡介、棋風與五個心智模型。
 import { GAMES } from '../core/games.js';
 import { BIOS } from '../data/bios.js';
 import { bioOf, radarOf, voiceOf } from '../data/words.js';
 import { button, dialog, h, put, s } from './dom.js';
 import { mode, modeSwitch } from './mode.js';
 
-export const ORDER = ['sunwu', 'zhuge', 'chinggis', 'jeanne', 'takenaka', 'napoleon', 'shidakai', 'kimyusin', 'constantine', 'sennacherib', 'rommel', 'catherine', 'yangming', 'franco', 'aguda', 'alexander'];
+export const ORDER = ['sunwu', 'zhuge', 'chinggis', 'jeanne', 'takenaka', 'napoleon', 'shidakai', 'kimyusin', 'constantine', 'sennacherib', 'rommel', 'catherine', 'yangming', 'franco', 'aguda', 'alexander', 'sessai'];
 
 /** 六項棋風，各以五格表示。格子用 SVG 填色：手機瀏覽器的強制深色模式會把一般底色壓暗，SVG 的填色則會保留。 */
 export const traits = (id, game) => h('ul', { class: 'traits' }, radarOf(game, id).map(([name, n]) => h('li', { 'aria-label': `${name} ${n}／5` },
@@ -103,7 +103,7 @@ export function peoplePage(root, go) {
   }
 
   put(root, h('div', { class: 'wrap page-h' }, h('h1', { text: '人物介紹' }), modeSwitch()), h('div', { class: 'wrap page' },
-    h('p', { class: 'lead', text: '十六位人物既是對手，也可以當你的幕僚。每一位都有五個心智模型，會真正影響棋子怎麼走。點開人物，可以閱讀歷史簡介，以及這些想法在棋盤上的樣子；兩種模式的下法各不相同。' }),
+    h('p', { class: 'lead', text: '十七位人物既是對手，也可以當你的幕僚。每一位都有五個心智模型，會真正影響棋子怎麼走。點開人物，可以閱讀歷史簡介，以及這些想法在棋盤上的樣子；兩種模式的下法各不相同。' }),
     bars[0], book, bars[1]));
 }
 
