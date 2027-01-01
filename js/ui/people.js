@@ -34,15 +34,77 @@ export function openPerson(id, go) {
   const d = dialog(BIOS[id].name, detail(id, (page, o) => { d.close(); go(page, o); }), { wide: true });
 }
 
+const PER_PAGE = 15;
+let leaf = 0; // 人物介紹翻到第幾頁；切換玩法或離開再回來時維持不變
+
+/** 人物介紹：一頁 15 位，其餘翻頁檢視。 */
 export function peoplePage(root, go) {
+  const total = Math.ceil(ORDER.length / PER_PAGE);
+  const sheet = (n, loading = null) => h('ul', { class: 'cast' }, ORDER.slice(n * PER_PAGE, (n + 1) * PER_PAGE).map((id) => {
+    const b = BIOS[id];
+    return h('li', null, h('button', { type: 'button', class: 'person', onclick: () => openPerson(id, go) },
+      h('img', { src: `img/people/${id}.webp`, alt: '', width: 360, height: 360, loading }),
+      h('span', { class: 'person-t' }, h('strong', { text: b.name }), h('span', { class: 'small', text: b.title }), h('span', { class: 'person-q', text: b.lead }))));
+  }));
+
+  let list = sheet(leaf, 'lazy');
+  let busy = false;
+  const book = h('div', { class: 'album' }, list);
+  const bars = total < 2 ? [] : ['上方', '下方'].map((where) => {
+    const prev = button('上一頁', () => turn(leaf - 1, bar), 'album-prev', 'back2');
+    const next = button('下一頁', () => turn(leaf + 1, bar), 'album-next', 'next2');
+    const nums = Array.from({ length: total }, (_, n) => h('button', { type: 'button', class: 'album-n num', 'aria-label': `第 ${n + 1} 頁`, text: n + 1, onclick: () => turn(n, bar) }));
+    const bar = h('nav', { class: 'album-bar', 'aria-label': `人物翻頁（${where}）` }, prev, h('span', { class: 'album-ns' }, nums), next);
+    bar.paint = () => {
+      prev.disabled = leaf === 0;
+      next.disabled = leaf === total - 1;
+      if (bar.foot && !busy) bar.hidden = ORDER.length - leaf * PER_PAGE <= 3; // 這一頁很短時，上方的按鍵就在眼前
+      nums.forEach((x, n) => (n === leaf ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
+    };
+    bar.now = () => nums[leaf];
+    bar.foot = where === '下方';
+    bar.paint();
+    return bar;
+  });
+
+  /** 像翻書一樣，舊的一頁沿書脊掀走，新的一頁再攤平。 */
+  async function turn(n, bar) {
+    if (busy || n === leaf || n < 0 || n >= total) return;
+    busy = true;
+    const dir = n > leaf ? 1 : -1;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fresh = sheet(n);
+    const ready = Promise.race([Promise.allSettled([...fresh.querySelectorAll('img')].map((x) => x.decode())), new Promise((ok) => { setTimeout(ok, 500); })]);
+    leaf = n;
+    bars.forEach((b) => b.paint());
+    // 螢幕外的卡片不必跟著轉：以目前看得到的高度為軸心，長頁面也不會歪斜
+    const swing = async (el, from, to, easing) => {
+      const r = el.getBoundingClientRect();
+      const mid = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 - r.top;
+      book.style.perspectiveOrigin = `50% ${mid}px`;
+      el.style.transformOrigin = `${dir > 0 ? 0 : 100}% ${mid}px`;
+      if (!still) await el.animate([from, to], { duration: 260, easing, fill: 'both' }).finished.catch(() => {});
+    };
+    const flat = { transform: 'rotateY(0deg)', opacity: 1 };
+    const up = { transform: `rotateY(${dir * -82}deg)`, opacity: 0 };
+    await swing(list, flat, up, 'cubic-bezier(.5, 0, .9, .5)');
+    await ready;
+    const held = bar.contains(document.activeElement) || document.activeElement === document.body;
+    list.replaceWith(fresh);
+    list = fresh;
+    busy = false;
+    bars.forEach((b) => b.paint());
+    busy = true;
+    if (bars[0].getBoundingClientRect().top < 60) bars[0].scrollIntoView({ block: 'start' });
+    if (held) (bar.hidden ? bars[0] : bar).now().focus({ preventScroll: true });
+    await swing(fresh, { transform: `rotateY(${dir * 60}deg)`, opacity: 0 }, flat, 'cubic-bezier(.1, .6, .3, 1)');
+    fresh.getAnimations().forEach((a) => a.cancel());
+    busy = false;
+  }
+
   put(root, h('div', { class: 'wrap page-h' }, h('h1', { text: '人物介紹' }), modeSwitch()), h('div', { class: 'wrap page' },
     h('p', { class: 'lead', text: '十六位人物既是對手，也可以當你的幕僚。每一位都有五個心智模型，會真正影響棋子怎麼走。點開人物，可以閱讀歷史簡介，以及這些想法在棋盤上的樣子；兩種模式的下法各不相同。' }),
-    h('ul', { class: 'cast' }, ORDER.map((id) => {
-      const b = BIOS[id];
-      return h('li', null, h('button', { type: 'button', class: 'person', onclick: () => openPerson(id, go) },
-        h('img', { src: `img/people/${id}.webp`, alt: '', width: 360, height: 360, loading: 'lazy' }),
-        h('span', { class: 'person-t' }, h('strong', { text: b.name }), h('span', { class: 'small', text: b.title }), h('span', { class: 'person-q', text: b.lead }))));
-    }))));
+    bars[0], book, bars[1]));
 }
 
 /** 選人用的小格子。 */
