@@ -1,4 +1,4 @@
-// 19 位 AI 的棋風：權重、佈陣風格、五個心智模型。
+// 20 位 AI 的棋風：權重、佈陣風格、五個心智模型。
 // 每個模型有 when（何時啟動、強度）與 score（替一個候選行動加減分）。
 // 加分真的會改變選擇，也會被幕僚拿來說明「這一步是哪個模型想出來的」。
 //
@@ -265,6 +265,19 @@ export const PERSONAS = [
       { when: (c) => (c.threat > 30 || c.siege > 0.3 ? 1.3 : 0.9), score: (f) => 0.3 * Math.min(3, f.support) + 0.35 * f.grd + 0.12 * neg(f.dThreat) },
       { score: (f) => atk(f) * (f.gain >= 1.3 * f.loss ? 2.3 * f.pw : -1.4) + 0.14 * neg(f.dThreat) },
       { when: (c) => (c.late || c.quiet > 2 ? 1.4 : 0.9), score: (f) => mov(f) * (f.adv > 0 ? 0.25 * f.steps + 0.9 * f.rail : 0) + 0.35 * pos(f.adv) + atk(f) * 0.9 * f.pw },
+    ],
+  },
+  {
+    id: 'saladin',
+    weights: { adv: 1.15, risk: 0.9, chance: 0.58, loss: 1.03, support: 1.1, site: 1.15, guard: 1.08, noise: 0.22 },
+    style: { flag: [1, 1.4, 1], mass: 1.15, guard: 1.15, coast: 0.95 },
+    radar: [3, 4, 3, 3, 3, 5],
+    models: [
+      { when: (c) => (c.opening || c.mood < -0.3 ? 1.3 : 0.9), score: (f) => 0.22 * Math.min(3, f.support) + 0.4 * f.joint * (atk(f) ? f.pw : 0.35) + 0.6 * f.fresh * (f.adv > 0 ? 1 : 0) },
+      { score: (f) => 0.55 * f.site + 1.0 * f.hub * mov(f) + 0.06 * f.dChance },
+      { score: (f) => atk(f) * (f.pw > 0.65 ? 1.9 * f.pw : -1.3) + 0.08 * neg(f.dThreat) },
+      { when: (c) => (c.threat > 30 || c.quiet > 2 ? 1.3 : 0.9), score: (f) => junior(f) * (1.3 * atk(f) * f.pw + 0.4 * pos(f.adv)) + 0.15 * neg(f.dThreat) + atk(f) * (f.gain > 1.4 * f.loss ? 1.6 * f.pw : 0) },
+      { when: (c) => (c.lead > 0.03 || c.siege > 0.3 || c.late ? 1.4 : 0.8), score: (f) => 0.45 * f.grd + 0.14 * neg(f.dThreat) + atk(f) * (f.pw > 0.75 ? 1.5 : 0) },
     ],
   },
 ];
