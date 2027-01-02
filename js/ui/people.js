@@ -37,6 +37,38 @@ export function openPerson(id, go) {
 const PER_PAGE = 15;
 let leaf = 0; // 人物介紹翻到第幾頁；切換玩法或離開再回來時維持不變
 
+/** 翻頁按鍵：上一頁、頁碼、下一頁。 */
+function pager(total, label, turn) {
+  let at = 0;
+  const prev = button('上一頁', () => turn(at - 1, bar), 'album-prev', 'back2');
+  const next = button('下一頁', () => turn(at + 1, bar), 'album-next', 'next2');
+  const nums = Array.from({ length: total }, (_, n) => h('button', { type: 'button', class: 'album-n num', 'aria-label': `第 ${n + 1} 頁`, text: n + 1, onclick: () => turn(n, bar) }));
+  const bar = h('nav', { class: 'album-bar', 'aria-label': label }, prev, h('span', { class: 'album-ns' }, nums), next);
+  bar.paint = (n) => {
+    at = n;
+    prev.disabled = at === 0;
+    next.disabled = at === total - 1;
+    nums.forEach((x, k) => (k === at ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
+  };
+  bar.now = () => nums[at];
+  return bar;
+}
+
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const FLAT = { transform: 'rotateY(0deg)', opacity: 1 };
+
+/** 翻頁動畫的半程，dir 為 1 往後翻、-1 往前翻。以目前看得到的高度為軸心，長頁面也不會歪斜。 */
+async function swing(book, el, dir, part) {
+  const r = el.getBoundingClientRect();
+  const mid = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 - r.top;
+  book.style.perspectiveOrigin = `50% ${mid}px`;
+  el.style.transformOrigin = `${dir > 0 ? 0 : 100}% ${mid}px`;
+  const [from, to, easing] = part === 'out'
+    ? [FLAT, { transform: `rotateY(${dir * -82}deg)`, opacity: 0 }, 'cubic-bezier(.5, 0, .9, .5)']
+    : [{ transform: `rotateY(${dir * 60}deg)`, opacity: 0 }, FLAT, 'cubic-bezier(.1, .6, .3, 1)'];
+  if (!calm()) await el.animate([from, to], { duration: 260, easing, fill: 'both' }).finished.catch(() => {});
+}
+
 /** 人物介紹：一頁 15 位，其餘翻頁檢視。 */
 export function peoplePage(root, go) {
   const total = Math.ceil(ORDER.length / PER_PAGE);
@@ -50,54 +82,33 @@ export function peoplePage(root, go) {
   let list = sheet(leaf, 'lazy');
   let busy = false;
   const book = h('div', { class: 'album' }, list);
-  const bars = total < 2 ? [] : ['上方', '下方'].map((where) => {
-    const prev = button('上一頁', () => turn(leaf - 1, bar), 'album-prev', 'back2');
-    const next = button('下一頁', () => turn(leaf + 1, bar), 'album-next', 'next2');
-    const nums = Array.from({ length: total }, (_, n) => h('button', { type: 'button', class: 'album-n num', 'aria-label': `第 ${n + 1} 頁`, text: n + 1, onclick: () => turn(n, bar) }));
-    const bar = h('nav', { class: 'album-bar', 'aria-label': `人物翻頁（${where}）` }, prev, h('span', { class: 'album-ns' }, nums), next);
-    bar.paint = () => {
-      prev.disabled = leaf === 0;
-      next.disabled = leaf === total - 1;
-      if (bar.foot && !busy) bar.hidden = ORDER.length - leaf * PER_PAGE <= 3; // 這一頁很短時，上方的按鍵就在眼前
-      nums.forEach((x, n) => (n === leaf ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
-    };
-    bar.now = () => nums[leaf];
-    bar.foot = where === '下方';
-    bar.paint();
-    return bar;
-  });
+  const bars = total < 2 ? [] : ['上方', '下方'].map((where) => pager(total, `人物翻頁（${where}）`, turn));
+  const paint = () => {
+    bars.forEach((b) => b.paint(leaf));
+    if (bars[1] && !busy) bars[1].hidden = ORDER.length - leaf * PER_PAGE <= 3; // 這一頁很短時，上方的按鍵就在眼前
+  };
+  paint();
 
   /** 像翻書一樣，舊的一頁沿書脊掀走，新的一頁再攤平。 */
   async function turn(n, bar) {
     if (busy || n === leaf || n < 0 || n >= total) return;
     busy = true;
     const dir = n > leaf ? 1 : -1;
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fresh = sheet(n);
     const ready = Promise.race([Promise.allSettled([...fresh.querySelectorAll('img')].map((x) => x.decode())), new Promise((ok) => { setTimeout(ok, 500); })]);
     leaf = n;
-    bars.forEach((b) => b.paint());
-    // 螢幕外的卡片不必跟著轉：以目前看得到的高度為軸心，長頁面也不會歪斜
-    const swing = async (el, from, to, easing) => {
-      const r = el.getBoundingClientRect();
-      const mid = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 - r.top;
-      book.style.perspectiveOrigin = `50% ${mid}px`;
-      el.style.transformOrigin = `${dir > 0 ? 0 : 100}% ${mid}px`;
-      if (!still) await el.animate([from, to], { duration: 260, easing, fill: 'both' }).finished.catch(() => {});
-    };
-    const flat = { transform: 'rotateY(0deg)', opacity: 1 };
-    const up = { transform: `rotateY(${dir * -82}deg)`, opacity: 0 };
-    await swing(list, flat, up, 'cubic-bezier(.5, 0, .9, .5)');
+    paint();
+    await swing(book, list, dir, 'out');
     await ready;
     const held = bar.contains(document.activeElement) || document.activeElement === document.body;
     list.replaceWith(fresh);
     list = fresh;
     busy = false;
-    bars.forEach((b) => b.paint());
+    paint();
     busy = true;
     if (bars[0].getBoundingClientRect().top < 60) bars[0].scrollIntoView({ block: 'start' });
     if (held) (bar.hidden ? bars[0] : bar).now().focus({ preventScroll: true });
-    await swing(fresh, { transform: `rotateY(${dir * 60}deg)`, opacity: 0 }, flat, 'cubic-bezier(.1, .6, .3, 1)');
+    await swing(book, fresh, dir, 'in');
     fresh.getAnimations().forEach((a) => a.cancel());
     busy = false;
   }
@@ -107,26 +118,69 @@ export function peoplePage(root, go) {
     bars[0], book, bars[1]));
 }
 
-/** 選人用的小格子。 */
-export function picker(name, value, onchange, exclude = []) {
-  const box = h('div', { class: 'picker', role: 'radiogroup', 'aria-label': name });
-  const items = ORDER.filter((id) => !exclude.includes(id)).map((id) => h('button', {
+/** 選人用的小格子。paged 為真時一頁 15 位，可以翻頁。 */
+export function picker(name, value, onchange, paged = false) {
+  const items = ORDER.map((id) => h('button', {
     type: 'button', role: 'radio', class: 'who', data: { id }, onclick: () => { set(id); onchange(id); },
   }, h('img', { src: `img/people/${id}.webp`, alt: '', width: 96, height: 96, loading: 'lazy' }), h('span', { text: BIOS[id].name })));
-  const set = (v) => items.forEach((b) => {
-    b.setAttribute('aria-checked', String(b.dataset.id === v));
-    b.tabIndex = b.dataset.id === v ? 0 : -1;
-  });
-  box.addEventListener('keydown', (e) => {
+  const size = paged ? PER_PAGE : items.length;
+  const total = Math.ceil(items.length / size);
+  const sheets = Array.from({ length: total }, (_, n) => h('div', { class: 'picker', role: 'presentation' }, items.slice(n * size, (n + 1) * size)));
+  // 各頁疊在同一格，高度以最長的一頁為準，翻頁時下方的設定不會跳動
+  const group = h('div', { class: 'deck', role: 'radiogroup', 'aria-label': name }, sheets);
+  const bar = total > 1 && pager(total, `${name}翻頁`, turn);
+  const pageOf = (id) => Math.floor(ORDER.indexOf(id) / size);
+  let at = pageOf(value);
+  let picked = null;
+  let run = 0;
+
+  const show = (n) => sheets.forEach((x, k) => { x.style.visibility = k === n ? '' : 'hidden'; });
+  function paint() {
+    if (bar) bar.paint(at);
+    const stop = pageOf(picked) === at ? picked : ORDER[at * size]; // 每一頁都要有一格能用 Tab 鍵進入
+    items.forEach((b) => {
+      b.setAttribute('aria-checked', String(b.dataset.id === picked));
+      b.tabIndex = b.dataset.id === stop ? 0 : -1;
+    });
+  }
+  async function turn(n) {
+    if (n === at || n < 0 || n >= total) return;
+    const old = sheets[at];
+    const dir = n > at ? 1 : -1;
+    const me = ++run; // 連按時以最後一次為準
+    at = n;
+    paint();
+    sheets.forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
+    show(sheets.indexOf(old));
+    await swing(group, old, dir, 'out');
+    if (me !== run) return;
+    show(n);
+    old.getAnimations().forEach((a) => a.cancel());
+    await swing(group, sheets[n], dir, 'in');
+    if (me === run) sheets[n].getAnimations().forEach((a) => a.cancel());
+  }
+  /** 換了人選而對方不在眼前這一頁時，翻到那一頁。 */
+  function set(v) {
+    if (v === picked) return;
+    picked = v;
+    if (pageOf(v) === at) paint();
+    else turn(pageOf(v));
+  }
+  group.addEventListener('keydown', (e) => {
     const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!d) return;
     e.preventDefault();
-    const nx = items[(items.indexOf(document.activeElement) + d + items.length) % items.length];
-    nx.focus();
-    nx.click();
+    const k = (items.indexOf(document.activeElement) + d + items.length) % items.length;
+    run++; // 用方向鍵跨頁時直接換頁，焦點才能跟上
+    sheets.forEach((x) => x.getAnimations().forEach((a) => a.cancel()));
+    at = Math.floor(k / size);
+    show(at);
+    items[k].focus();
+    items[k].click();
   });
+  show(at);
   set(value);
-  items.forEach((x) => box.append(x));
+  const box = bar ? h('div', { class: 'deck-w' }, bar, group) : group;
   box.setValue = set;
   return box;
 }
