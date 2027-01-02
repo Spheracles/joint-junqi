@@ -1,4 +1,4 @@
-// 17 位人物在陸軍棋裡的棋風：佈陣風格與五個心智模型。
+// 18 位人物在陸軍棋裡的棋風：佈陣風格與五個心智模型。
 // 權重與陸海空全域共用；模型的名稱與要旨相同，只是換成陸軍棋看得到的特徵來判斷。
 //
 // f：brain.features() 的特徵；c：brain.situation() 的局勢摘要；b：大腦本身。
@@ -184,6 +184,16 @@ const ARMY = {
       { score: (f) => atk(f) * (f.gain > 1.3 * f.loss ? 2.6 * f.pw : small(f) ? 0 : -0.9) + 0.05 * f.dChance },
       { when: (c) => (c.lead > 0 ? 1.2 : 0.9), score: (f) => 0.8 * pos(f.site) },
       { score: (f) => small(f) * (atk(f) * (1.5 * f.pw + 0.3 * f.info) + 0.3 * pos(f.adv)) + 0.8 * f.fresh * (f.adv > 0 ? 1 : 0) },
+    ],
+  },
+  garibaldi: {
+    style: { guard: 0.95, mass: 1.15, decoy: 0.5, bold: 0.8 },
+    models: [
+      { score: (f) => small(f) * (atk(f) * (2.1 * f.pw + 0.6 * f.info) + 0.45 * pos(f.adv) + 0.25 * Math.min(3, f.support)) },
+      { score: (f) => 0.35 * Math.min(3, f.support) + atk(f) * (f.support >= 1 ? 1.5 * f.pw : 0) },
+      { when: (c) => (c.mood >= -0.5 ? 1.1 : 0.8), score: (f) => atk(f) * f.pw * (f.guards <= 1 ? 2.2 : -0.3) + mov(f) * (f.foes === 0 ? 0.3 : 0) * pos(f.adv) },
+      { when: (c) => (c.lead > 0.03 ? 1.4 : 0.8), score: (f) => 0.7 * pos(f.site) + 0.8 * f.fresh * (f.adv > 0 ? 1 : 0) },
+      { when: (c) => (c.threat > 12 || c.siege > 0.3 ? 1.4 : 0.9), score: (f) => 0.2 * neg(f.dThreat) + 0.3 * f.grd + atk(f) * (f.pw > 0.75 ? 1.1 : 0) },
     ],
   },
 };

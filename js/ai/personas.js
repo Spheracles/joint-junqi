@@ -1,4 +1,4 @@
-// 17 位 AI 的棋風：權重、佈陣風格、五個心智模型。
+// 18 位 AI 的棋風：權重、佈陣風格、五個心智模型。
 // 每個模型有 when（何時啟動、強度）與 score（替一個候選行動加減分）。
 // 加分真的會改變選擇，也會被幕僚拿來說明「這一步是哪個模型想出來的」。
 //
@@ -239,6 +239,19 @@ export const PERSONAS = [
       { score: (f) => atk(f) * (f.gain > 1.5 * f.loss ? 2.4 * f.pw : -1.1) + 0.05 * f.dChance },
       { when: (c) => (c.lead > 0 ? 1.2 : 0.9), score: (f) => 0.6 * f.site + 0.9 * f.hub * mov(f) },
       { score: (f) => junior(f) * (1.3 * atk(f) * f.pw + 0.4 * pos(f.adv)) + 1.0 * f.fresh * (f.adv > 0 ? 1 : 0) + 0.3 * rec(f) * f.info },
+    ],
+  },
+  {
+    id: 'garibaldi',
+    weights: { adv: 1.3, risk: 0.82, chance: 0.6, loss: 0.97, support: 1, guard: 0.92, site: 1.05, noise: 0.28 },
+    style: { axis: 1, mass: 1.15, guard: 0.9, coast: 1.2 },
+    radar: [4, 2, 3, 5, 4, 2],
+    models: [
+      { score: (f) => junior(f) * (1.6 * atk(f) * f.pw + 0.4 * pos(f.adv) + 0.15 * Math.min(3, f.support)) },
+      { score: (f) => 0.6 * f.joint * (atk(f) ? f.pw : 0.45) + 0.15 * Math.min(3, f.support) },
+      { when: (c) => (c.mood >= -0.5 ? 1.1 : 0.8), score: (f) => atk(f) * f.pw * (f.guards <= 1 ? 2.1 : -0.3) + mov(f) * (f.foes === 0 ? 0.3 : 0) * pos(f.adv) + 0.8 * f.rail * mov(f) * (f.adv > 0 ? 1 : 0) },
+      { when: (c) => (c.lead > 0.03 ? 1.4 : 0.8), score: (f) => 0.5 * f.site + 0.9 * f.hub * mov(f) + 1.0 * f.fresh * (f.adv > 0 ? 1 : 0) },
+      { when: (c) => (c.threat > 30 || c.siege > 0.3 ? 1.4 : 0.9), score: (f) => 0.2 * neg(f.dThreat) + 0.3 * f.grd + atk(f) * (f.pw > 0.75 ? 1.2 : 0) },
     ],
   },
 ];
