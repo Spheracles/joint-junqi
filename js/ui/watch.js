@@ -22,7 +22,7 @@ export function watchPage(root, app) {
   let slot = 'a';
   const slots = [['a', 0], ['b', 1]].map(([key, k]) => h('button', { type: 'button', role: 'radio', class: 'slot', data: { key }, onclick: () => { slot = key; paint(); } },
     h('img', { alt: '', width: 84, height: 84 }), h('span', null, h('span', { class: `tag s${k}`, text: SIDE_NAME[k] }), h('strong'))));
-  const cast = picker('出戰人物', o.a, (id) => { o[slot] = id; paint(); }, true);
+  const cast = picker('出戰人物', o.a, (id) => { o[slot] = id; paint(); });
   function paint() {
     remember('watch', o);
     slots.forEach((b) => {

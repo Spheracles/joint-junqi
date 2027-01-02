@@ -118,12 +118,12 @@ export function peoplePage(root, go) {
     bars[0], book, bars[1]));
 }
 
-/** 選人用的小格子。paged 為真時一頁 15 位，可以翻頁。 */
-export function picker(name, value, onchange, paged = false) {
+/** 選人用的小格子，一頁 15 位，可以翻頁。 */
+export function picker(name, value, onchange) {
   const items = ORDER.map((id) => h('button', {
     type: 'button', role: 'radio', class: 'who', data: { id }, onclick: () => { set(id); onchange(id); },
   }, h('img', { src: `img/people/${id}.webp`, alt: '', width: 96, height: 96, loading: 'lazy' }), h('span', { text: BIOS[id].name })));
-  const size = paged ? PER_PAGE : items.length;
+  const size = PER_PAGE;
   const total = Math.ceil(items.length / size);
   const sheets = Array.from({ length: total }, (_, n) => h('div', { class: 'picker', role: 'presentation' }, items.slice(n * size, (n + 1) * size)));
   // 各頁疊在同一格，高度以最長的一頁為準，翻頁時下方的設定不會跳動

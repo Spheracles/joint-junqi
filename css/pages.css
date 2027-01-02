@@ -181,6 +181,7 @@ main:has(.album) { overflow-x: clip; }
 .deck { display: grid; perspective: 1400px; }
 .deck > .picker { grid-area: 1 / 1; align-content: start; min-width: 0; }
 .deck-w { min-width: 0; overflow-x: clip; }
+p + .deck-w { margin-top: 14px; }
 .deck-w .album-bar { gap: 8px; margin-block: 0 12px; }
 .deck-w .album-bar .btn { min-width: 0; white-space: nowrap; padding: 8px 14px; font-size: 15px; }
 .who { display: grid; gap: 5px; justify-items: center; align-content: start; padding: 6px 4px 7px; border: 0; border-radius: 12px; background: none; font-size: 14px; font-weight: 500; line-height: 1.3; }
